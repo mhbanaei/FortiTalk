@@ -1,0 +1,31 @@
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+complexity:
+  LongMethod:
+    threshold: 60
+  LongParameterList:
+    functionThreshold: 7
+    constructorThreshold: 7
+  TooManyFunctions:
+    thresholdInFiles: 11
+    thresholdInClasses: 11
+    thresholdInInterfaces: 11
+    thresholdInObjects: 11
+  ComplexMethod:
+    threshold: 15
+
+style:
+  MaxLineLength:
+    maxLineLength: 140
+  ForbiddenComment:
+    active: false
+
+naming:
+  FunctionNaming:
+    active: true
+
+performance:
+  SpreadOperator:
+    active: false
