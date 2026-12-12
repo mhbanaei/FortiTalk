@@ -13,6 +13,12 @@ class FavoritesRepository(
 
     suspend fun add(name: String, host: String, port: Int, nickname: String, password: String = ""): Long {
         val enc = if (password.isEmpty() || crypto == null) "" else crypto.encrypt(password)
+        val existing = dao.getByHostPort(host, port)
+        if (existing.isNotEmpty()) {
+            val server = existing.first()
+            dao.update(server.copy(name = name, nickname = nickname, passwordEncrypted = enc, lastUsed = System.currentTimeMillis()))
+            return server.id
+        }
         return dao.insert(
             FavoriteServerEntity(
                 name = name,

@@ -17,6 +17,10 @@ class FakeFavoriteDao : FavoriteServerDao {
     private var nextId = 1L
     override fun observeAll(): Flow<List<FavoriteServerEntity>> = state.map { it.sortedByDescending { e -> e.lastUsed } }
     override suspend fun getById(id: Long): FavoriteServerEntity? = state.value.firstOrNull { it.id == id }
+    override suspend fun getByHostPort(host: String, port: Int): List<FavoriteServerEntity> =
+        state.value.filter { it.host.equals(host, ignoreCase = true) && it.port == port }
+    override suspend fun getAll(): List<FavoriteServerEntity> = state.value.toList()
+    override suspend fun clearAll() { state.value = emptyList() }
     override suspend fun insert(entity: FavoriteServerEntity): Long {
         val id = if (entity.id == 0L) nextId++ else entity.id
         state.value = state.value + entity.copy(id = id)
@@ -57,7 +61,7 @@ class FavoritesRepositoryTest {
         }
     }
 
-    @Test
+        @Test
     fun touchUpdatesLastUsed() = runTest {
         val dao = FakeFavoriteDao()
         val repo = FavoritesRepository(dao)
@@ -67,5 +71,16 @@ class FavoritesRepositoryTest {
         repo.touch(id)
         val after = dao.getById(id)!!.lastUsed
         assertTrue(after >= before)
+    }
+
+    @Test
+    fun addSameServerDoesNotDuplicate() = runTest {
+        val repo = FavoritesRepository(FakeFavoriteDao())
+        repo.add("v42.ir", "v42.ir", 9987, "User")
+        repo.add("v42.ir", "V42.IR", 9987, "User")
+        repo.observeAll().test {
+            assertEquals(1, awaitItem().size)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

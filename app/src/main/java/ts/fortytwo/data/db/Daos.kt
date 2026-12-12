@@ -16,6 +16,15 @@ interface FavoriteServerDao {
     @Query("SELECT * FROM favorite_servers WHERE id = :id")
     suspend fun getById(id: Long): FavoriteServerEntity?
 
+    @Query("SELECT * FROM favorite_servers WHERE host = :host COLLATE NOCASE AND port = :port")
+    suspend fun getByHostPort(host: String, port: Int): List<FavoriteServerEntity>
+
+    @Query("SELECT * FROM favorite_servers")
+    suspend fun getAll(): List<FavoriteServerEntity>
+
+    @Query("DELETE FROM favorite_servers")
+    suspend fun clearAll()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: FavoriteServerEntity): Long
 
