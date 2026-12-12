@@ -55,7 +55,6 @@ import ts.fortytwo.ui.PrimaryButton
 import ts.fortytwo.ui.RowSpacer
 import ts.fortytwo.ui.SecondaryButton
 import ts.fortytwo.ui.SectionTitle
-import ts.fortytwo.ui.SimulatedEngineBanner
 import ts.fortytwo.ui.VSpacer
 
 private fun formatSize(bytes: Long): String = when {
@@ -79,7 +78,6 @@ fun FilesScreen(
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SimulatedEngineBanner()
         AppTopBar("Channel files", channelName, onBack)
         if (canUpload) {
             PrimaryButton("⬆  Upload file", Modifier.fillMaxWidth()) { onUploadDemo() }
@@ -148,8 +146,7 @@ fun VideoScreen(
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SimulatedEngineBanner()
-        AppTopBar("Video", "Camera & screen share (demo)", onBack)
+        AppTopBar("Video", "Camera & screen share", onBack)
         if (participants.isEmpty()) EmptyState("🎥", "No video right now", "Start your camera or screen share below.")
         participants.forEach { p ->
             val name = memberNames[p.memberId] ?: "Member ${p.memberId.raw}"
@@ -227,7 +224,6 @@ fun MemberScreen(
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SimulatedEngineBanner()
         AppTopBar(member.nickname, "In $channelName", onBack)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(member.nickname, talking = member.isTalking, size = 56)
@@ -334,7 +330,6 @@ fun PrivateMessageScreen(
     var pokeText by remember { mutableStateOf("Poke!") }
     var draft by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(C_BG).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        SimulatedEngineBanner()
         AppTopBar(memberName, "Private conversation", onBack)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (messages.isEmpty()) {

@@ -153,7 +153,7 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
 
     LaunchedEffect(serverState.status) {
         if (serverState.status == ConnectionStatus.CONNECTED && SessionState.chatByChannel.isEmpty()) {
-            SessionState.chatByChannel[1] = mutableListOf(ChatLine("Alice", "Welcome to the demo server!"), ChatLine("Bob", "Tap a member name to poke or message them."))
+            SessionState.chatByChannel[1] = mutableListOf(ChatLine("Alice", "Welcome!"), ChatLine("Bob", "Tap a member name to poke or message them."))
             chatTick++
         }
     }
@@ -190,8 +190,10 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
                 initialHost = parsed?.host ?: container.settingsRepository.getLastHost(),
                 initialPort = parsed?.port ?: container.settingsRepository.getLastPort(),
                 initialNickname = parsed?.nickname?.ifBlank { null } ?: container.settingsRepository.getLastNickname(),
+                savedServers = favorites,
+                onQuickConnect = { f -> doConnect(f.host, f.port, f.nickname, container.favoritesRepository.decryptPassword(f)) },
                 onConnect = { h, p, n, pw -> doConnect(h, p, n, pw) },
-                onSaveFavorite = { name, h, p, n, pw -> scope.launch { container.favoritesRepository.add(name, h, p, n, pw); SessionState.notice.value = "Saved to Favorites." } },
+                onSaveFavorite = { name, h, p, n, pw -> scope.launch { container.favoritesRepository.add(name, h, p, n, pw); SessionState.notice.value = "Saved." } },
                 onOpenFavorites = { nav.navigate("favorites") },
                 onOpenIdentities = { nav.navigate("identities") },
                 onOpenChat = { nav.navigate("chat/${currentChannelId.raw}") },

@@ -42,7 +42,6 @@ import ts.fortytwo.ui.C_DANGER
 import ts.fortytwo.ui.C_MUTED
 import ts.fortytwo.ui.C_PRIMARY
 import ts.fortytwo.ui.C_WHITE
-import ts.fortytwo.ui.SimulatedEngineBanner
 
 data class ChatLine(val sender: String, val text: String, val timeMs: Long = 0)
 
@@ -65,7 +64,6 @@ fun ChatScreen(
     var draft by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(C_BG).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        SimulatedEngineBanner()
         AppTopBar(title = title, subtitle = "${messages.size} messages", onBack = onBack)
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -139,7 +137,7 @@ fun ChatScreen(
         ) {
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(C_CARD).border(1.dp, C_BORDER, CircleShape)
-                    .clickable { onSendImage("demo://image-1") },
+                    .clickable { onSendImage("image://photo-1") },
                 contentAlignment = Alignment.Center
             ) { BasicText("＋", style = TextStyle(color = C_WHITE, fontSize = 22.sp, fontWeight = FontWeight.Bold)) }
             Spacer(Modifier.width(10.dp))

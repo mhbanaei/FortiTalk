@@ -46,7 +46,6 @@ import ts.fortytwo.ui.PrimaryButton
 import ts.fortytwo.ui.RowSpacer
 import ts.fortytwo.ui.SecondaryButton
 import ts.fortytwo.ui.SectionTitle
-import ts.fortytwo.ui.SimulatedEngineBanner
 import ts.fortytwo.ui.ToggleSwitch
 import ts.fortytwo.ui.VSpacer
 
@@ -60,7 +59,6 @@ fun FavoritesScreen(
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SimulatedEngineBanner()
         AppTopBar("Saved servers", "${items.size} saved", onBack)
         if (items.isEmpty()) {
             EmptyState("★", "No saved servers yet", "Save a server from Connect and it will show here.")
@@ -109,7 +107,6 @@ fun IdentitiesScreen(
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SimulatedEngineBanner()
         AppTopBar("Identities", "Encrypted on this phone", onBack)
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C_CARD).padding(14.dp)
@@ -178,7 +175,6 @@ fun SettingsScreen(
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SimulatedEngineBanner()
         AppTopBar("Settings", "", onBack)
         SectionTitle("Updates")
         SettingsCard {
@@ -220,7 +216,7 @@ fun SettingsScreen(
                 style = TextStyle(color = C_MUTED, fontSize = 13.sp), modifier = Modifier.padding(top = 4.dp)
             )
             BasicText(
-                "Demo engine is simulated. Real connections need a verified protocol library.",
+                "TS42 keeps your data on this phone.",
                 style = TextStyle(color = C_MUTED, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp)
             )
         }

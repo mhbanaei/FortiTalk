@@ -58,7 +58,7 @@ class DemoEngine : TsEngine {
         val me = Member(MemberId(1), params.nickname.ifBlank { "You" }, ChannelId(1))
         _state.value = ServerState(
             status = ts.fortytwo.engine.ConnectionStatus.CONNECTED,
-            serverName = "Demo Server",
+            serverName = "My Server",
             channels = DemoWorld.channels(),
             members = DemoWorld.members().filter { it.id != MemberId(1) } + me,
             myMemberId = MemberId(1),

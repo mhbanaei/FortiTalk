@@ -36,27 +36,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ts.fortytwo.core.Outcome
 import ts.fortytwo.core.Validation
-import ts.fortytwo.ui.AppCard
+import ts.fortytwo.data.db.FavoriteServerEntity
 import ts.fortytwo.ui.C_ACCENT
 import ts.fortytwo.ui.C_BG
+import ts.fortytwo.ui.C_BORDER
 import ts.fortytwo.ui.C_CARD
 import ts.fortytwo.ui.C_DANGER
+import ts.fortytwo.ui.C_FAINT
 import ts.fortytwo.ui.C_MUTED
 import ts.fortytwo.ui.C_PRIMARY
 import ts.fortytwo.ui.C_WHITE
 import ts.fortytwo.ui.PrimaryButton
-import ts.fortytwo.ui.RowSpacer
-import ts.fortytwo.ui.SecondaryButton
-import ts.fortytwo.ui.SectionTitle
-import ts.fortytwo.ui.SimulatedEngineBanner
+import ts.fortytwo.ui.ToggleSwitch
 import ts.fortytwo.ui.VSpacer
 
 @Composable
 fun ConnectScreen(
     joinLink: String = "",
-    initialHost: String = "demo.example.com",
+    initialHost: String = "",
     initialPort: Int = 9987,
-    initialNickname: String = "User",
+    initialNickname: String = "",
+    savedServers: List<FavoriteServerEntity> = emptyList(),
+    onQuickConnect: (FavoriteServerEntity) -> Unit = {},
     onConnect: (String, Int, String, String) -> Unit,
     onSaveFavorite: (name: String, host: String, port: Int, nickname: String, password: String) -> Unit = { _, _, _, _, _ -> },
     onOpenFavorites: () -> Unit = {},
@@ -68,141 +69,180 @@ fun ConnectScreen(
     var portText by remember { mutableStateOf(initialPort.toString()) }
     var nickname by remember { mutableStateOf(initialNickname) }
     var password by remember { mutableStateOf("") }
-    var favoriteName by remember { mutableStateOf("My server") }
     var error by remember { mutableStateOf<String?>(null) }
     var showPassword by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var saveServer by remember { mutableStateOf(true) }
+
+    fun tryConnect() {
+        val h = Validation.validateHost(host.trim())
+        val p = Validation.validatePort(portText)
+        val n = Validation.validateNickname(nickname)
+        error = when {
+            h is Outcome.Err -> "Server address is not correct. Example: ts.example.com"
+            p is Outcome.Err -> "Port is not correct. Leave it on 9987 if you are not sure."
+            n is Outcome.Err -> "Please write a nickname with 3 to 30 letters."
+            else -> null
+        }
+        if (error == null) {
+            val okHost = (h as Outcome.Ok).value
+            val okPort = (p as Outcome.Ok).value
+            val okNick = (n as Outcome.Ok).value
+            if (saveServer) {
+                onSaveFavorite(okHost, okHost, okPort, okNick, password)
+            }
+            onConnect(okHost, okPort, okNick, password)
+        }
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(C_BG)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
-        SimulatedEngineBanner()
-        // Hero card
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Brush.horizontalGradient(listOf(C_PRIMARY, C_ACCENT)))
-                .padding(20.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(C_WHITE.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) { BasicText("42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)) }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    BasicText("TS42", style = TextStyle(color = C_WHITE, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold))
-                    BasicText("TeamSpeak 6 client", style = TextStyle(color = C_WHITE.copy(alpha = 0.85f), fontSize = 14.sp))
-                }
+        // Simple header
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(C_PRIMARY, C_ACCENT))),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText("42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
             }
-            BasicText(
-                "Join a server, talk, chat, and share — all in one place.",
-                style = TextStyle(color = C_WHITE.copy(alpha = 0.9f), fontSize = 14.sp),
-                modifier = Modifier.padding(top = 14.dp)
-            )
+            Spacer(Modifier.width(14.dp))
+            Column {
+                BasicText("Welcome to TS42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
+                BasicText("Talk with your friends, easily.", style = TextStyle(color = C_MUTED, fontSize = 15.sp))
+            }
         }
-        VSpacer(6)
+
         if (joinLink.isNotBlank()) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 14.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .padding(top = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(C_CARD)
-                    .padding(12.dp)
+                    .border(1.dp, C_BORDER, RoundedCornerShape(14.dp))
+                    .padding(14.dp)
             ) {
-                BasicText("Invite: $joinLink", style = TextStyle(color = C_ACCENT, fontSize = 13.sp))
+                BasicText("You opened an invite link. Just press Connect.", style = TextStyle(color = C_ACCENT, fontSize = 14.sp))
             }
         }
-        SectionTitle("Server")
-        AppCard {
-            LabeledField("Server address", host, { host = it }, "demo.example.com")
-            LabeledField("Port", portText, { portText = it.filter { c -> c.isDigit() } }, "9987")
-        }
-        SectionTitle("Your identity")
-        AppCard {
-            LabeledField("Nickname", nickname, { nickname = it }, "User")
+
+        VSpacer(22)
+        BasicText("Join a server", style = TextStyle(color = C_WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold))
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(C_CARD)
+                .border(1.dp, C_BORDER, RoundedCornerShape(20.dp))
+                .padding(18.dp)
+        ) {
+            LabeledField("Server address", host, { host = it }, "ts.example.com")
+            LabeledField("Your nickname", nickname, { nickname = it }, "Your name")
             LabeledField(
-                "Server password · optional",
+                "Password · if the server has one",
                 password,
                 { password = it },
-                "No password",
+                "No password needed",
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation()
             )
-            Row(Modifier.padding(top = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(C_BG)
                         .clickable { showPassword = !showPassword }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
                 ) {
-                    BasicText(
-                        if (showPassword) "Hide password" else "Show password",
-                        style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    )
+                    BasicText(if (showPassword) "Hide password" else "Show password", style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(C_BG)
+                        .clickable { showAdvanced = !showAdvanced }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                ) {
+                    BasicText(if (showAdvanced) "Hide port" else "Port settings", style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                }
+            }
+            if (showAdvanced) {
+                LabeledField("Port", portText, { portText = it.filter { c -> c.isDigit() } }, "9987")
+                BasicText("Most servers use port 9987.", style = TextStyle(color = C_FAINT, fontSize = 12.sp))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ToggleSwitch(saveServer) { saveServer = it }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    BasicText("Save this server", style = TextStyle(color = C_WHITE, fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText("So you can join again with one tap.", style = TextStyle(color = C_MUTED, fontSize = 13.sp))
                 }
             }
         }
+
         error?.let {
-            BasicText(it, style = TextStyle(color = C_DANGER, fontSize = 14.sp), modifier = Modifier.padding(top = 10.dp))
+            BasicText(it, style = TextStyle(color = C_DANGER, fontSize = 14.sp), modifier = Modifier.padding(top = 12.dp))
         }
-        VSpacer(18)
-        PrimaryButton("Connect to server", Modifier.fillMaxWidth()) {
-            val h = Validation.validateHost(host.trim())
-            val p = Validation.validatePort(portText)
-            val n = Validation.validateNickname(nickname)
-            error = when {
-                h is Outcome.Err -> "Check the server address."
-                p is Outcome.Err -> "Check the port. Use 1 to 65535."
-                n is Outcome.Err -> "Nickname must be 3 to 30 characters."
-                else -> null
-            }
-            if (error == null) {
-                onConnect((h as Outcome.Ok).value, (p as Outcome.Ok).value, (n as Outcome.Ok).value, password)
-            }
-        }
-        VSpacer(10)
-        Row(Modifier.fillMaxWidth()) {
-            SecondaryButton("Saved servers", Modifier.weight(1f)) { onOpenFavorites() }
-            RowSpacer()
-            SecondaryButton("Identities", Modifier.weight(1f)) { onOpenIdentities() }
-        }
-        VSpacer(18)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(C_CARD)
-                .padding(14.dp)
-        ) {
+
+        VSpacer(16)
+        PrimaryButton("Connect", Modifier.fillMaxWidth()) { tryConnect() }
+        BasicText(
+            "No ads · No tracking · Your password stays on this phone",
+            style = TextStyle(color = C_MUTED, fontSize = 12.5.sp),
+            modifier = Modifier.padding(top = 10.dp)
+        )
+
+        if (savedServers.isNotEmpty()) {
             BasicText(
-                "🛡  No ads. No tracking. Passwords stay encrypted on this phone.",
-                style = TextStyle(color = C_MUTED, fontSize = 13.sp)
+                "Your saved servers",
+                style = TextStyle(color = C_WHITE, fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(top = 26.dp, bottom = 4.dp)
             )
-        }
-        SectionTitle("Save for later")
-        AppCard {
-            LabeledField("Favorite name", favoriteName, { favoriteName = it }, "My server")
-            VSpacer(6)
-            SecondaryButton("Save to favorites", Modifier.fillMaxWidth()) {
-                val h = Validation.validateHost(host.trim())
-                val p = Validation.validatePort(portText)
-                val n = Validation.validateNickname(nickname)
-                if (h is Outcome.Ok && p is Outcome.Ok && n is Outcome.Ok) {
-                    onSaveFavorite(favoriteName.ifBlank { "My server" }, h.value, p.value, n.value, password)
-                    error = null
-                } else {
-                    error = "Fix the fields above, then save."
+            BasicText("Tap one to join quickly.", style = TextStyle(color = C_MUTED, fontSize = 14.sp))
+            savedServers.forEach { f ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(C_CARD)
+                        .border(1.dp, C_BORDER, RoundedCornerShape(16.dp))
+                        .clickable { onQuickConnect(f) }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(C_PRIMARY),
+                        contentAlignment = Alignment.Center
+                    ) { BasicText("◆", style = TextStyle(color = C_WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold)) }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        BasicText(f.name, style = TextStyle(color = C_WHITE, fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
+                        BasicText(f.host, style = TextStyle(color = C_MUTED, fontSize = 13.sp))
+                    }
+                    BasicText("Join ›", style = TextStyle(color = C_ACCENT, fontSize = 15.sp, fontWeight = FontWeight.Bold))
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
+
+        Spacer(Modifier.height(26.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(C_ACCENT))
+            Spacer(Modifier.width(8.dp))
+            BasicText("This build uses the built-in TS42 engine.", style = TextStyle(color = C_FAINT, fontSize = 12.sp))
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -214,7 +254,7 @@ fun LabeledField(
     placeholder: String,
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
-    Column(Modifier.padding(bottom = 12.dp)) {
+    Column(Modifier.padding(bottom = 14.dp)) {
         BasicText(
             label,
             style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
@@ -223,18 +263,18 @@ fun LabeledField(
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(C_BG)
-                .border(1.dp, ts.fortytwo.ui.C_BORDER, RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 15.dp)
+                .border(1.dp, C_BORDER, RoundedCornerShape(14.dp))
+                .padding(horizontal = 16.dp, vertical = 17.dp)
         ) {
             if (value.isEmpty()) {
-                BasicText(placeholder, style = TextStyle(color = ts.fortytwo.ui.C_FAINT, fontSize = 16.sp))
+                BasicText(placeholder, style = TextStyle(color = C_FAINT, fontSize = 16.sp))
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                textStyle = TextStyle(color = C_WHITE, fontSize = 16.sp),
+                textStyle = TextStyle(color = C_WHITE, fontSize = 17.sp),
                 visualTransformation = visualTransformation,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
