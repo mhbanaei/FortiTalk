@@ -170,6 +170,7 @@ fun SettingsScreen(
     onCheckUpdatesChange: (Boolean) -> Unit,
     onVoiceModeChange: (VoiceMode) -> Unit,
     onThresholdChange: (Int) -> Unit,
+    onOpenLog: () -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     Column(
@@ -205,6 +206,20 @@ fun SettingsScreen(
                 listOf(-60, -50, -40, -30, -20).forEach { v ->
                     Chip(v.toString(), thresholdDb == v, { onThresholdChange(v) })
                     RowSpacer()
+                }
+            }
+        }
+        SectionTitle("Troubleshooting")
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().clickable { onOpenLog() }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("📋", style = TextStyle(fontSize = 18.sp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        BasicText("Activity log", style = TextStyle(color = C_WHITE, fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
+                        BasicText("See and share everything the app did, for debugging.", style = TextStyle(color = C_MUTED, fontSize = 13.sp), modifier = Modifier.padding(top = 3.dp))
+                    }
+                    BasicText("›", style = TextStyle(color = C_MUTED, fontSize = 20.sp))
                 }
             }
         }

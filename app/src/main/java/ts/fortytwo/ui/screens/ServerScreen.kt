@@ -40,6 +40,8 @@ import ts.fortytwo.ui.C_ACCENT
 import ts.fortytwo.ui.C_BG
 import ts.fortytwo.ui.C_BORDER
 import ts.fortytwo.ui.C_CARD
+import ts.fortytwo.ui.C_GOLD
+import ts.fortytwo.ui.C_GOLD_LIGHT
 import ts.fortytwo.ui.C_FAINT
 import ts.fortytwo.ui.C_MUTED
 import ts.fortytwo.ui.C_PRIMARY
@@ -102,20 +104,148 @@ fun ServerScreen(
         VSpacer(16)
         VoiceCardSimple(voiceMode, isTalking, onVoiceMode, onPushToTalkChange)
 
-        BasicText("Channels", style = TextStyle(color = C_WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 20.dp, bottom = 2.dp))
-        BasicText("Tap a channel to join it and start chatting.", style = TextStyle(color = C_MUTED, fontSize = 14.sp))
-
-        val roots = state.channels.filter { it.parentId == null }.sortedBy { it.order }
-        val orphans = state.channels.filter { ch -> ch.parentId != null && state.channels.none { it.id == ch.parentId } }
-        (roots + orphans).forEach { ch ->
-            ChannelRowSimple(ch, state, myChannelId, 0, onJoinChannel, onOpenChat, onOpenFiles, onOpenVideo, onOpenMember)
-            state.channels.filter { it.parentId == ch.id }.sortedBy { it.order }.forEach { child ->
-                ChannelRowSimple(child, state, myChannelId, 1, onJoinChannel, onOpenChat, onOpenFiles, onOpenVideo, onOpenMember)
-            }
+        // TS3-style tree header
+        Row(
+            Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicText("Channels", style = TextStyle(color = C_WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+            BasicText(
+                "${state.channels.size} chan · ${state.members.size} people",
+                style = TextStyle(color = C_MUTED, fontSize = 12.sp)
+            )
         }
         if (state.channels.isEmpty()) {
-            BasicText("No channels found.", style = TextStyle(color = C_MUTED, fontSize = 15.sp), modifier = Modifier.padding(top = 12.dp))
+            Column(
+                Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(16.dp)).background(C_CARD)
+                    .border(1.dp, C_BORDER, RoundedCornerShape(16.dp)).padding(16.dp)
+            ) {
+                BasicText("No channels visible.", style = TextStyle(color = C_WHITE, fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
+                BasicText(
+                    "This server does not let new users see the channel list. Ask an admin for permission, join by invite link, or try another server.",
+                    style = TextStyle(color = C_MUTED, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(ts.fortytwo.ui.C_SURFACE)
+                    .border(1.dp, C_BORDER, RoundedCornerShape(16.dp)).padding(vertical = 6.dp)
+            ) {
+                var collapsed by remember { mutableStateOf<Set<ChannelId>>(emptySet()) }
+                @Composable
+                fun renderChannel(channel: Channel, depth: Int) {
+                    val isCollapsed = collapsed.contains(channel.id)
+                    val hasChildren = state.channels.any { it.parentId == channel.id }
+                    val inChannel = state.members.filter { it.channelId == channel.id }
+                    val isMine = myChannelId == channel.id
+                    val prefix = "    ".repeat(depth)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                onJoinChannel(channel.id)
+                                onOpenChat(channel.id)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BasicText(if (prefix.isEmpty()) "" else prefix, style = TextStyle(color = C_FAINT, fontSize = 13.sp))
+                        Box(
+                            Modifier.size(24.dp).clickable(enabled = hasChildren) {
+                                collapsed = if (isCollapsed) collapsed - channel.id else collapsed + channel.id
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BasicText(
+                                if (!hasChildren) "·" else if (isCollapsed) "▸" else "▾",
+                                style = TextStyle(color = if (hasChildren) C_GOLD else C_FAINT, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(C_BG),
+                            contentAlignment = Alignment.Center
+                        ) { BasicText("#", style = TextStyle(color = C_ACCENT, fontSize = 17.sp, fontWeight = FontWeight.Bold)) }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            BasicText(
+                                channel.name,
+                                style = TextStyle(
+                                    color = if (isMine) C_GOLD_LIGHT else C_WHITE,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = if (isMine) FontWeight.Bold else FontWeight.SemiBold
+                                )
+                            )
+                            BasicText(
+                                when {
+                                    isMine -> "You are here"
+                                    inChannel.isEmpty() -> "Empty"
+                                    else -> "${inChannel.size} here"
+                                },
+                                style = TextStyle(color = C_MUTED, fontSize = 12.sp)
+                            )
+                        }
+                        if (isMine) {
+                            Box(Modifier.clip(RoundedCornerShape(50)).background(C_PRIMARY).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                                BasicText("YOU", style = TextStyle(color = C_WHITE, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        // quick actions like TS3 context entries (always visible, small)
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(C_CARD)
+                                .clickable { onOpenChat(channel.id) },
+                            contentAlignment = Alignment.Center
+                        ) { BasicText("💬", style = TextStyle(fontSize = 14.sp)) }
+                    }
+                    if (!isCollapsed) {
+                        // users under this channel (TS3 style)
+                        inChannel.forEach { member ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = (14 + depth * 18).dp, end = 10.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (member.isTalking) Color(0xFF1E3442) else Color.Transparent)
+                                    .clickable { onOpenMember(member) }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicText("└ ", style = TextStyle(color = C_FAINT, fontSize = 13.sp))
+                                Avatar(member.nickname, talking = member.isTalking, size = 32)
+                                Spacer(Modifier.width(9.dp))
+                                BasicText(
+                                    member.nickname + if (member.id.raw == state.myMemberId) " (you)" else "",
+                                    style = TextStyle(
+                                        color = if (member.isTalking) C_ACCENT else C_WHITE,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (member.isTalking) FontWeight.Bold else FontWeight.Normal
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (member.isTalking) BasicText("♪♪  ", style = TextStyle(color = C_ACCENT, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                                TalkingDot(member.isTalking)
+                            }
+                        }
+                        // small action row for this channel: Files / Video (TS3 has these in channel menu)
+                        Row(Modifier.padding(start = (38 + depth * 18).dp, top = 4.dp, bottom = 4.dp, end = 10.dp)) {
+                            TinyAction("Files", Modifier.weight(1f)) { onOpenFiles(channel.id) }
+                            RowSpacer()
+                            TinyAction("Video", Modifier.weight(1f)) { onOpenVideo(channel.id) }
+                        }
+                        // children
+                        state.channels.filter { it.parentId == channel.id }.sortedBy { it.order }.forEach { child ->
+                            renderChannel(child, depth + 1)
+                        }
+                    }
+                }
+                val roots = state.channels.filter { it.parentId == null }.sortedBy { it.order }
+                val orphans = state.channels.filter { ch -> ch.parentId != null && state.channels.none { it.id == ch.parentId } }
+                (roots + orphans).forEach { ch -> renderChannel(ch, 0) }
+            }
+            BasicText(
+                "Tap ▾ to fold a channel. Tap a channel to join and chat. Tap a person for message, poke and admin actions.",
+                style = TextStyle(color = C_MUTED, fontSize = 12.sp), modifier = Modifier.padding(top = 8.dp)
+            )
         }
+
         VSpacer(18)
         SecondaryButton("Leave server", Modifier.fillMaxWidth()) { onDisconnect() }
         Spacer(Modifier.height(20.dp))
@@ -180,99 +310,10 @@ private fun VoiceCardSimple(voiceMode: VoiceMode, isTalking: Boolean, onVoiceMod
 }
 
 @Composable
-private fun ChannelRowSimple(
-    channel: Channel,
-    state: ServerUiState,
-    myChannelId: ChannelId?,
-    depth: Int,
-    onJoinChannel: (ChannelId) -> Unit,
-    onOpenChat: (ChannelId) -> Unit,
-    onOpenFiles: (ChannelId) -> Unit,
-    onOpenVideo: (ChannelId) -> Unit,
-    onOpenMember: (Member) -> Unit,
-) {
-    val inChannel = state.members.filter { it.channelId == channel.id }
-    val isMine = myChannelId == channel.id
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = (depth * 18).dp, top = 10.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (isMine) C_CARD else ts.fortytwo.ui.C_SURFACE)
-            .border(1.dp, if (isMine) C_PRIMARY else C_BORDER, RoundedCornerShape(18.dp))
-            .clickable {
-                onJoinChannel(channel.id)
-                onOpenChat(channel.id)
-            }
-            .padding(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(C_BG),
-                contentAlignment = Alignment.Center
-            ) { BasicText("#", style = TextStyle(color = C_ACCENT, fontSize = 22.sp, fontWeight = FontWeight.Bold)) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                BasicText(channel.name, style = TextStyle(color = C_WHITE, fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
-                BasicText(
-                    when {
-                        isMine -> "You are here · ${inChannel.size} people"
-                        inChannel.isEmpty() -> "Empty · tap to join"
-                        else -> "${inChannel.size} ${if (inChannel.size == 1) "person" else "people"} here"
-                    },
-                    style = TextStyle(color = C_MUTED, fontSize = 13.sp)
-                )
-            }
-            BasicText("›", style = TextStyle(color = C_FAINT, fontSize = 26.sp, fontWeight = FontWeight.Bold))
-        }
-        // members
-        if (inChannel.isNotEmpty()) {
-            Column(Modifier.padding(top = 10.dp)) {
-                inChannel.forEach { member ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (member.isTalking) Color(0xFF1E3442) else Color.Transparent)
-                            .clickable { onOpenMember(member) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Avatar(member.nickname, talking = member.isTalking, size = 38)
-                        Spacer(Modifier.width(11.dp))
-                        BasicText(
-                            member.nickname + if (member.id.raw == state.myMemberId) " (you)" else "",
-                            style = TextStyle(
-                                color = if (member.isTalking) C_ACCENT else C_WHITE, fontSize = 15.5.sp,
-                                fontWeight = if (member.isTalking) FontWeight.Bold else FontWeight.Normal
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (member.isTalking) BasicText("♪♪", style = TextStyle(color = C_ACCENT, fontSize = 14.sp, fontWeight = FontWeight.Bold))
-                        TalkingDot(member.isTalking)
-                    }
-                }
-            }
-        }
-        Row(Modifier.padding(top = 12.dp)) {
-            BigAction("💬  Chat", Modifier.weight(1f)) { onOpenChat(channel.id) }
-            RowSpacer()
-            BigAction("📁  Files", Modifier.weight(1f)) { onOpenFiles(channel.id) }
-            RowSpacer()
-            BigAction("🎥  Video", Modifier.weight(1f)) { onOpenVideo(channel.id) }
-        }
-    }
-}
-
-@Composable
-private fun BigAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun TinyAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(50))
-            .background(C_BG)
-            .border(1.dp, C_BORDER, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
+        modifier.height(36.dp).clip(RoundedCornerShape(50)).background(C_BG)
+            .border(1.dp, C_BORDER, RoundedCornerShape(50)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { BasicText(text, style = TextStyle(color = C_WHITE, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)) }
+    ) { BasicText(text, style = TextStyle(color = C_WHITE, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)) }
 }

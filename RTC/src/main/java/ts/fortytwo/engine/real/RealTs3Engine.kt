@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ts.fortytwo.core.ActivityLog
 import ts.fortytwo.core.AppError
 import ts.fortytwo.core.Outcome
 import ts.fortytwo.engine.Channel
@@ -296,7 +297,7 @@ class RealTs3Engine(context: Context) : TsEngine {
                 val n: String? = first?.get("virtualserver_name")?.value
                 n?.takeIf { it.isNotBlank() }
             } catch (_: Exception) { null }
-            updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = realName ?: params.host, myMemberId = MemberId(c.clientId)) }
+            ActivityLog.info("ENGINE", "ts3j connected, fetching server info and lists"); updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = realName ?: params.host, myMemberId = MemberId(c.clientId)) }
             refreshLists()
             Outcome.Ok(Unit)
         } catch (e: Exception) {
@@ -327,6 +328,7 @@ class RealTs3Engine(context: Context) : TsEngine {
     }
 
     override suspend fun joinChannel(id: ChannelId): Outcome<Unit> = withContext(Dispatchers.IO) {
+        ActivityLog.action("ENGINE", "joinChannel id=${id.raw}")
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
         try {
             c.joinChannel(id.raw, null)
