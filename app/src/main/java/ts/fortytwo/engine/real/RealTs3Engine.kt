@@ -93,6 +93,9 @@ class RealTs3Engine(context: Context) : TsEngine {
     @Volatile private var pushTalking: Boolean = false
     @Volatile private var thresholdDb: Int = -40
 
+    /** Whether a connect is currently in progress (prevents duplicate connect calls). */
+    @Volatile private var connectingInProgress: Boolean = false
+
     private fun identityKey(): String = "ts3j_identity"
 
     private fun loadOrCreateIdentity(): LocalIdentity {
@@ -176,8 +179,18 @@ class RealTs3Engine(context: Context) : TsEngine {
     }
 
     override suspend fun connect(params: ConnectParams): Outcome<Unit> = withContext(Dispatchers.IO) {
-        try {
+        // Prevent duplicate connect calls: if already connected or connecting, refuse.
+        if (connectingInProgress) {
+            return@withContext Outcome.Err(AppError.Unknown("Connection already in progress."))
+        }
+        val alreadyConnected = client != null && _state.value.status == ConnectionStatus.CONNECTED
+        if (alreadyConnected) {
             disconnectInternal()
+            // Small delay to let the old socket fully close.
+            kotlinx.coroutines.delay(300)
+        }
+        connectingInProgress = true
+        try {
             val c = LocalTeamspeakClientSocket()
             client = c
             c.setIdentity(loadOrCreateIdentity())
@@ -316,8 +329,10 @@ class RealTs3Engine(context: Context) : TsEngine {
             updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = realName ?: params.host, myMemberId = MemberId(c.clientId)) }
             ActivityLog.info("ENGINE", "my client id=${c.clientId}")
             refreshLists()
+            connectingInProgress = false
             Outcome.Ok(Unit)
         } catch (e: Exception) {
+            connectingInProgress = false
             updateState { it.copy(status = ConnectionStatus.DISCONNECTED) }
             _events.tryEmit(TsEvent.ConnectionLost(e.message ?: "connect failed"))
             Outcome.Err(AppError.Network(e.message ?: "connect failed", e))
@@ -326,6 +341,7 @@ class RealTs3Engine(context: Context) : TsEngine {
 
     override suspend fun disconnect(): Outcome<Unit> = withContext(Dispatchers.IO) {
         disconnectInternal()
+        connectingInProgress = false
         updateState { ServerState() }
         Outcome.Ok(Unit)
     }
@@ -339,9 +355,10 @@ class RealTs3Engine(context: Context) : TsEngine {
 
     private fun disconnectInternal() {
         intentionalDisconnect = true
-        try { client?.disconnect("bye") } catch (_: Exception) {}
-        try { client?.close() } catch (_: Exception) {}
+        val c = client
         client = null
+        try { c?.disconnect("bye") } catch (_: Exception) {}
+        try { c?.close() } catch (_: Exception) {}
         stopAllAudio()
     }
 

@@ -168,7 +168,14 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
             ActivityLog.action("CONNECT", "Tap Connect: $host:$port nick=$nick" + if (password.isNotBlank()) " with password" else " no password")
             when (val r = engine.connect(ConnectParams(host, port, nick, password))) {
                 is Outcome.Ok -> { ActivityLog.info("CONNECT", "Connected to $host:$port as $nick"); engine.setVoiceMode(voiceMode, thresholdDb); nav.navigate("server") { popUpTo("connect") { inclusive = false } } }
-                is Outcome.Err -> { ActivityLog.error("CONNECT", "Connect FAILED $host:$port nick=$nick error=${r.error}"); SessionState.notice.value = "Could not connect. Check the address, port, and password." }
+                is Outcome.Err -> {
+                    ActivityLog.error("CONNECT", "Connect FAILED $host:$port nick=$nick error=${r.error}")
+                    if (r.error.toString().contains("already in progress", ignoreCase = true)) {
+                        SessionState.notice.value = "Already connected. Tap Disconnect first, or use the Saved tab to switch servers."
+                    } else {
+                        SessionState.notice.value = "Could not connect. Check the address, port, and password."
+                    }
+                }
             }
         }
     }
