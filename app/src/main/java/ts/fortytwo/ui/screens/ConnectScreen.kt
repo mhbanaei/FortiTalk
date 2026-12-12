@@ -1,15 +1,20 @@
 package ts.fortytwo.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -19,8 +24,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -29,13 +36,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ts.fortytwo.core.Outcome
 import ts.fortytwo.core.Validation
-import ts.fortytwo.engine.link.TeamSpeakLinkParser
+import ts.fortytwo.ui.AppCard
+import ts.fortytwo.ui.C_ACCENT
 import ts.fortytwo.ui.C_BG
 import ts.fortytwo.ui.C_CARD
+import ts.fortytwo.ui.C_DANGER
 import ts.fortytwo.ui.C_MUTED
 import ts.fortytwo.ui.C_PRIMARY
 import ts.fortytwo.ui.C_WHITE
 import ts.fortytwo.ui.PrimaryButton
+import ts.fortytwo.ui.RowSpacer
 import ts.fortytwo.ui.SecondaryButton
 import ts.fortytwo.ui.SectionTitle
 import ts.fortytwo.ui.SimulatedEngineBanner
@@ -67,47 +77,74 @@ fun ConnectScreen(
             .fillMaxSize()
             .background(C_BG)
             .verticalScroll(rememberScrollState())
-            .padding(20.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         SimulatedEngineBanner()
-        VSpacer(16)
-        BasicText("TS42", style = TextStyle(color = C_WHITE, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold))
-        BasicText(
-            "Join a TeamSpeak 6 server",
-            style = TextStyle(color = C_MUTED, fontSize = 15.sp),
-            modifier = Modifier.padding(top = 4.dp)
-        )
+        VSpacer(22)
+        // Logo block
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(C_PRIMARY, C_ACCENT))),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText("42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column {
+                BasicText("TS42", style = TextStyle(color = C_WHITE, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold))
+                BasicText("TeamSpeak 6 client", style = TextStyle(color = C_MUTED, fontSize = 14.sp))
+            }
+        }
         if (joinLink.isNotBlank()) {
-            BasicText(
-                "Invite link: $joinLink",
-                style = TextStyle(color = C_PRIMARY, fontSize = 13.sp),
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(C_CARD)
+                    .padding(12.dp)
+            ) {
+                BasicText("Invite: $joinLink", style = TextStyle(color = C_ACCENT, fontSize = 13.sp))
+            }
         }
         SectionTitle("Server")
-        LabeledField("Server address", host, { host = it }, "demo.example.com")
-        LabeledField("Port", portText, { portText = it.filter { c -> c.isDigit() } }, "9987")
-        SectionTitle("You")
-        LabeledField("Nickname", nickname, { nickname = it }, "User")
-        LabeledField(
-            "Server password (optional)",
-            password,
-            { password = it },
-            "Optional",
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation()
-        )
-        Row(Modifier.padding(top = 6.dp)) {
-            ChipSmall(if (showPassword) "Hide password" else "Show password") { showPassword = !showPassword }
+        AppCard {
+            LabeledField("Server address", host, { host = it }, "demo.example.com")
+            LabeledField("Port", portText, { portText = it.filter { c -> c.isDigit() } }, "9987")
+        }
+        SectionTitle("Your identity")
+        AppCard {
+            LabeledField("Nickname", nickname, { nickname = it }, "User")
+            LabeledField(
+                "Server password · optional",
+                password,
+                { password = it },
+                "No password",
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation()
+            )
+            Row(Modifier.padding(top = 10.dp)) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(C_BG)
+                        .clickable { showPassword = !showPassword }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    BasicText(
+                        if (showPassword) "Hide password" else "Show password",
+                        style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    )
+                }
+            }
         }
         error?.let {
-            BasicText(
-                it,
-                style = TextStyle(color = ts.fortytwo.ui.C_DANGER, fontSize = 14.sp),
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            BasicText(it, style = TextStyle(color = C_DANGER, fontSize = 14.sp), modifier = Modifier.padding(top = 10.dp))
         }
-        VSpacer(16)
-        PrimaryButton("Connect", Modifier.fillMaxWidth()) {
+        VSpacer(18)
+        PrimaryButton("Connect to server", Modifier.fillMaxWidth()) {
             val h = Validation.validateHost(host.trim())
             val p = Validation.validatePort(portText)
             val n = Validation.validateNickname(nickname)
@@ -118,52 +155,45 @@ fun ConnectScreen(
                 else -> null
             }
             if (error == null) {
-                val okHost = (h as Outcome.Ok).value
-                val okPort = (p as Outcome.Ok).value
-                val okNick = (n as Outcome.Ok).value
-                onConnect(okHost, okPort, okNick, password)
+                onConnect((h as Outcome.Ok).value, (p as Outcome.Ok).value, (n as Outcome.Ok).value, password)
             }
         }
         VSpacer(10)
         Row(Modifier.fillMaxWidth()) {
-            SecondaryButton("Favorites", Modifier.weight(1f)) { onOpenFavorites() }
-            Spacer(Modifier.padding(horizontal = 4.dp))
+            SecondaryButton("Saved servers", Modifier.weight(1f)) { onOpenFavorites() }
+            RowSpacer()
             SecondaryButton("Identities", Modifier.weight(1f)) { onOpenIdentities() }
-            Spacer(Modifier.padding(horizontal = 4.dp))
-            SecondaryButton("Settings", Modifier.weight(1f)) { onOpenSettings() }
         }
-        VSpacer(10)
-        BasicText(
-            "No ads. No tracking. Saved passwords stay on this phone.",
-            style = TextStyle(color = C_MUTED, fontSize = 13.sp)
-        )
-        SectionTitle("Save this server")
-        LabeledField("Favorite name", favoriteName, { favoriteName = it }, "My server")
-        SecondaryButton("Save to Favorites", Modifier.fillMaxWidth()) {
-            val h = Validation.validateHost(host.trim())
-            val p = Validation.validatePort(portText)
-            val n = Validation.validateNickname(nickname)
-            if (h is Outcome.Ok && p is Outcome.Ok && n is Outcome.Ok) {
-                onSaveFavorite(favoriteName.ifBlank { "My server" }, h.value, p.value, n.value, password)
-            } else {
-                error = "Fix the fields above, then save."
+        VSpacer(18)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(C_CARD)
+                .padding(14.dp)
+        ) {
+            BasicText(
+                "🛡  No ads. No tracking. Passwords stay encrypted on this phone.",
+                style = TextStyle(color = C_MUTED, fontSize = 13.sp)
+            )
+        }
+        SectionTitle("Save for later")
+        AppCard {
+            LabeledField("Favorite name", favoriteName, { favoriteName = it }, "My server")
+            VSpacer(6)
+            SecondaryButton("Save to favorites", Modifier.fillMaxWidth()) {
+                val h = Validation.validateHost(host.trim())
+                val p = Validation.validatePort(portText)
+                val n = Validation.validateNickname(nickname)
+                if (h is Outcome.Ok && p is Outcome.Ok && n is Outcome.Ok) {
+                    onSaveFavorite(favoriteName.ifBlank { "My server" }, h.value, p.value, n.value, password)
+                    error = null
+                } else {
+                    error = "Fix the fields above, then save."
+                }
             }
         }
-        VSpacer(10)
-        SecondaryButton("Open demo chat", Modifier.fillMaxWidth()) { onOpenChat() }
-    }
-}
-
-@Composable
-private fun ChipSmall(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(C_CARD)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-            .clickable(onClick = onClick)
-    ) {
-        BasicText(text, style = TextStyle(color = C_WHITE, fontSize = 13.sp))
+        Spacer(Modifier.height(28.dp))
     }
 }
 
@@ -175,28 +205,31 @@ fun LabeledField(
     placeholder: String,
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
-    BasicText(
-        label,
-        style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
-    )
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(C_CARD)
-            .padding(horizontal = 14.dp, vertical = 14.dp)
-    ) {
-        if (value.isEmpty()) {
-            BasicText(placeholder, style = TextStyle(color = C_MUTED, fontSize = 16.sp))
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = TextStyle(color = C_WHITE, fontSize = 16.sp),
-            visualTransformation = visualTransformation,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+    Column(Modifier.padding(bottom = 12.dp)) {
+        BasicText(
+            label,
+            style = TextStyle(color = C_MUTED, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.padding(bottom = 7.dp)
         )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(C_BG)
+                .border(1.dp, ts.fortytwo.ui.C_BORDER, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 15.dp)
+        ) {
+            if (value.isEmpty()) {
+                BasicText(placeholder, style = TextStyle(color = ts.fortytwo.ui.C_FAINT, fontSize = 16.sp))
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = TextStyle(color = C_WHITE, fontSize = 16.sp),
+                visualTransformation = visualTransformation,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

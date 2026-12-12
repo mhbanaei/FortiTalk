@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.core.content.ContextCompat
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.delay
@@ -42,6 +44,7 @@ import ts.fortytwo.engine.media.VoiceMode
 import ts.fortytwo.engine.model.ChannelId
 import ts.fortytwo.engine.model.ConnectParams
 import ts.fortytwo.engine.model.MemberId
+import ts.fortytwo.ui.MainTabBar
 import ts.fortytwo.ui.SecondaryButton
 import ts.fortytwo.ui.screens.ChatLine
 import ts.fortytwo.ui.screens.ChatScreen
@@ -168,6 +171,17 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
         }
     }
 
+    val backStackEntry by nav.currentBackStackEntryAsState()
+    val route = backStackEntry?.destination?.route ?: "connect"
+    val selectedTab = when {
+        route.startsWith("chat") || route.startsWith("pm") -> "chat"
+        route.startsWith("server") || route.startsWith("files") || route.startsWith("video") || route.startsWith("member") -> "server"
+        route.startsWith("favorites") || route.startsWith("identities") -> "favorites"
+        route.startsWith("settings") -> "settings"
+        else -> "connect"
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
     NavHost(navController = nav, startDestination = "connect") {
         composable("connect") {
             val parsed = remember(inviteLink, inviteVersion) { TeamSpeakLinkParser.parse(inviteLink) }
@@ -238,6 +252,17 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
             val mid = entry.arguments?.getInt("memberId") ?: 0
             val member = serverState.members.firstOrNull { it.id.raw == mid }
             PrivateMessageScreen(memberName = member?.nickname ?: "Member $mid", messages = pmLinesFor(mid), onSend = { text -> scope.launch { engine.sendPrivateMessage(MemberId(mid), text); SessionState.pmByMember.getOrPut(mid) { mutableListOf() }.add(ChatLine("You", text)); chatTick++ } }, onPoke = { msg -> scope.launch { engine.poke(MemberId(mid), msg) } }, onBack = { nav.popBackStack() })
+        }
+    }
+        }
+        MainTabBar(selectedTab) { tab ->
+            when (tab) {
+                "connect" -> nav.navigate("connect") { popUpTo("connect") { inclusive = true }; launchSingleTop = true }
+                "server" -> nav.navigate("server") { popUpTo("connect") { inclusive = false }; launchSingleTop = true }
+                "chat" -> nav.navigate("chat/${currentChannelId.raw}") { launchSingleTop = true }
+                "favorites" -> nav.navigate("favorites") { launchSingleTop = true }
+                "settings" -> nav.navigate("settings") { launchSingleTop = true }
+            }
         }
     }
 
