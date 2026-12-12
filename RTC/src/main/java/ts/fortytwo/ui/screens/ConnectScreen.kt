@@ -80,24 +80,33 @@ fun ConnectScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         SimulatedEngineBanner()
-        VSpacer(22)
-        // Logo block
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Brush.linearGradient(listOf(C_PRIMARY, C_ACCENT))),
-                contentAlignment = Alignment.Center
-            ) {
-                BasicText("42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
+        // Hero card
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.horizontalGradient(listOf(C_PRIMARY, C_ACCENT)))
+                .padding(20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(C_WHITE.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) { BasicText("42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    BasicText("TS42", style = TextStyle(color = C_WHITE, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold))
+                    BasicText("TeamSpeak 6 client", style = TextStyle(color = C_WHITE.copy(alpha = 0.85f), fontSize = 14.sp))
+                }
             }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                BasicText("TS42", style = TextStyle(color = C_WHITE, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold))
-                BasicText("TeamSpeak 6 client", style = TextStyle(color = C_MUTED, fontSize = 14.sp))
-            }
+            BasicText(
+                "Join a server, talk, chat, and share — all in one place.",
+                style = TextStyle(color = C_WHITE.copy(alpha = 0.9f), fontSize = 14.sp),
+                modifier = Modifier.padding(top = 14.dp)
+            )
         }
+        VSpacer(6)
         if (joinLink.isNotBlank()) {
             Box(
                 Modifier

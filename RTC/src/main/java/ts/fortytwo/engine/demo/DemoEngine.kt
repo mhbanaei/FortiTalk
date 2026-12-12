@@ -60,7 +60,7 @@ class DemoEngine : TsEngine {
             status = ts.fortytwo.engine.ConnectionStatus.CONNECTED,
             serverName = "Demo Server",
             channels = DemoWorld.channels(),
-            members = DemoWorld.members() + me,
+            members = DemoWorld.members().filter { it.id != MemberId(1) } + me,
             myMemberId = MemberId(1),
             subscribedChannelIds = setOf(ChannelId(1))
         )

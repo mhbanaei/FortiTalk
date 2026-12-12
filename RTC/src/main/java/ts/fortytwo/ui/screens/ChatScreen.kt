@@ -46,6 +46,14 @@ import ts.fortytwo.ui.SimulatedEngineBanner
 
 data class ChatLine(val sender: String, val text: String, val timeMs: Long = 0)
 
+private fun formatTime(ms: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = ms
+    val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+    val m = cal.get(java.util.Calendar.MINUTE)
+    return "%02d:%02d".format(h, m)
+}
+
 @Composable
 fun ChatScreen(
     title: String,
@@ -91,12 +99,17 @@ fun ChatScreen(
                         Spacer(Modifier.width(44.dp))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        BasicText(
-                            if (mine) "You" else m.sender,
-                            style = TextStyle(color = if (mine) C_PRIMARY else C_ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                            modifier = Modifier.padding(start = if (mine) 8.dp else 2.dp, bottom = 3.dp)
-                        )
+                                          Column(Modifier.weight(1f)) {
+                        Row(Modifier.padding(start = if (mine) 8.dp else 2.dp, bottom = 3.dp)) {
+                            BasicText(
+                                if (mine) "You" else m.sender,
+                                style = TextStyle(color = if (mine) C_PRIMARY else C_ACCENT, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            )
+                            if (m.timeMs > 0) {
+                                Spacer(Modifier.width(7.dp))
+                                BasicText(formatTime(m.timeMs), style = TextStyle(color = C_MUTED, fontSize = 11.sp))
+                            }
+                        }
                         Box(
                             Modifier
                                 .align(if (mine) Alignment.End else Alignment.Start)
