@@ -20,6 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -31,22 +35,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val C_BG = Color(0xFF0F0F1A)
-val C_SURFACE = Color(0xFF171728)
-val C_CARD = Color(0xFF202038)
-val C_CARD2 = Color(0xFF2A2A48)
-val C_PRIMARY = Color(0xFF7C5CFF)
-val C_PRIMARY_DARK = Color(0xFF5B3DF0)
-val C_ACCENT = Color(0xFF3ED6C5)
-val C_MUTED = Color(0xFF9A9AB3)
-val C_FAINT = Color(0xFF6E6E8C)
-val C_WHITE = Color(0xFFF2F2F7)
-val C_DANGER = Color(0xFFFF6B6B)
-val C_BORDER = Color(0xFF333357)
+// Achaemenid palette: dark stone, lapis lazuli, gold, turquoise glaze
+val C_BG = Color(0xFF12100C)
+val C_SURFACE = Color(0xFF1B1812)
+val C_CARD = Color(0xFF262019)
+val C_CARD2 = Color(0xFF332A1D)
+val C_PRIMARY = Color(0xFF1E3A8A) // lapis lazuli
+val C_PRIMARY_DARK = Color(0xFF16265E)
+val C_GOLD = Color(0xFFC9A227)
+val C_GOLD_LIGHT = Color(0xFFE8C766)
+val C_GOLD_DARK = Color(0xFF8A6D1B)
+val C_ACCENT = Color(0xFF2EC4B6) // Persian turquoise
+val C_LAPIS_LIGHT = Color(0xFF3B5BDB)
+val C_MUTED = Color(0xFFB8A88A)
+val C_FAINT = Color(0xFF8A7D63)
+val C_WHITE = Color(0xFFF5EEDD)
+val C_DANGER = Color(0xFFE07A5F)
+val C_BORDER = Color(0xFF4A3F2A)
 
 private val avatarColors = listOf(
-    Color(0xFF7C5CFF), Color(0xFF2FA8A0), Color(0xFFE07A3F),
-    Color(0xFF4A90E2), Color(0xFFD65D8F), Color(0xFF7FB069),
+    Color(0xFF1E3A8A), Color(0xFF2EC4B6), Color(0xFFB7791F),
+    Color(0xFF7A3B2E), Color(0xFF3E6B48), Color(0xFF5B4A8A),
 )
 
 @Composable
@@ -62,7 +71,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     ) {
         BasicText(
             text,
-            style = TextStyle(color = C_WHITE, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            style = TextStyle(color = C_GOLD_LIGHT, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         )
     }
 }
@@ -147,7 +156,7 @@ fun AppCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(C_CARD)
-            .border(1.dp, C_BORDER, RoundedCornerShape(18.dp))
+            .border(1.dp, C_GOLD_DARK, RoundedCornerShape(18.dp))
             .padding(16.dp)
     ) { content() }
 }
@@ -177,7 +186,7 @@ fun TalkingDot(talking: Boolean) {
         Modifier
             .size(9.dp)
             .clip(CircleShape)
-            .background(if (talking) C_ACCENT else Color(0xFF4A4A66))
+            .background(if (talking) C_GOLD else Color(0xFF4A4A66))
     )
 }
 
@@ -188,7 +197,7 @@ fun ToggleSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
             .width(52.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (checked) C_PRIMARY else C_CARD2)
+            .background(if (checked) C_GOLD else C_CARD2)
             .clickable { onChange(!checked) }
             .padding(3.dp)
             .semantics { role = Role.Switch; contentDescription = "Toggle" },
@@ -244,6 +253,7 @@ fun MainTabBar(selected: String, onTab: (String) -> Unit) {
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (isSel) C_CARD2 else Color.Transparent)
+                    .border(if (isSel) 1.dp else 0.dp, C_GOLD_DARK, RoundedCornerShape(12.dp))
                     .clickable { onTab(route) }
                     .padding(vertical = 8.dp)
                     .semantics { role = Role.Tab; contentDescription = iconLabel.second },
@@ -252,7 +262,7 @@ fun MainTabBar(selected: String, onTab: (String) -> Unit) {
                 BasicText(
                     iconLabel.first,
                     style = TextStyle(
-                        color = if (isSel) C_ACCENT else C_MUTED, fontSize = 20.sp,
+                        color = if (isSel) C_GOLD_LIGHT else C_MUTED, fontSize = 20.sp,
                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
                     )
                 )
@@ -275,3 +285,61 @@ fun RowSpacer() { Spacer(Modifier.width(8.dp)) }
 
 @Composable
 fun VSpacer(h: Int = 12) { Spacer(Modifier.height(h.dp)) }
+
+@Composable
+fun AchaemenidStrip(modifier: Modifier = Modifier) {
+    // Stepped merlon (crenellation) pattern from Persepolis palace walls.
+    androidx.compose.foundation.layout.Row(
+        modifier.fillMaxWidth().height(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        repeat(18) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.width(6.dp).height(3.dp).background(C_GOLD_DARK))
+                Box(Modifier.width(10.dp).height(3.dp).background(C_GOLD))
+                Box(Modifier.width(14.dp).height(4.dp).background(C_GOLD_DARK))
+                Box(Modifier.width(18.dp).height(3.dp).background(C_BORDER))
+            }
+        }
+    }
+}
+
+@Composable
+fun FaravaharMark(modifier: Modifier = Modifier, tint: Color = C_GOLD) {
+    Canvas(modifier.size(width = 170.dp, height = 46.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.42f
+        val dark = Color(0xFF12100C)
+        // Wings: solid, flat, tapered feather bands (like carved relief)
+        fun wingBand(side: Float, yTop: Float, len: Float, thick: Float) {
+            val x0 = cx + side * w * 0.055f
+            val x1 = cx + side * len
+            val path = Path().apply {
+                moveTo(x0, yTop)
+                lineTo(x1, yTop + thick * 0.45f)
+                lineTo(x1 - side * w * 0.03f, yTop + thick)
+                lineTo(x0, yTop + thick)
+                close()
+            }
+            drawPath(path, color = tint)
+        }
+        for (side in listOf(-1f, 1f)) {
+            wingBand(side, cy - h * 0.20f, w * 0.465f, h * 0.16f)
+            wingBand(side, cy - h * 0.02f, w * 0.425f, h * 0.15f)
+            wingBand(side, cy + h * 0.16f, w * 0.375f, h * 0.14f)
+        }
+        // Head disk
+        drawCircle(color = tint, radius = h * 0.17f, center = Offset(cx, cy))
+        drawCircle(color = dark, radius = h * 0.08f, center = Offset(cx, cy))
+        // Body ring
+        drawCircle(color = tint, radius = h * 0.14f, center = Offset(cx, cy + h * 0.30f), style = Stroke(width = 2.4f))
+        // Tail feathers: short vertical strokes under ring
+        for (i in -2..2) {
+            val x = cx + i * w * 0.026f
+            drawLine(color = tint, start = Offset(x, cy + h * 0.48f), end = Offset(x, cy + h * 0.68f), strokeWidth = 2.4f)
+        }
+    }
+}

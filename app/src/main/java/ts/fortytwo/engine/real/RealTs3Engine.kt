@@ -143,8 +143,11 @@ class RealTs3Engine(context: Context) : TsEngine {
                         myMemberId = MemberId(myId)
                     )
                 }
-            } catch (_: Exception) {
-                // keep current lists; events will refresh
+            } catch (e: Exception) {
+                val msg = e.message ?: ""
+                if (msg.contains("permission", ignoreCase = true)) {
+                    _events.tryEmit(TsEvent.ServerMessage("This server hides its channel list. Ask an admin for permission, or try another server."))
+                }
             }
         }
     }
@@ -267,6 +270,10 @@ class RealTs3Engine(context: Context) : TsEngine {
                     _events.tryEmit(TsEvent.Poke(MemberId(e.invokerId), e.message ?: ""))
                 }
 
+                override fun onChannelList(e: com.github.manevolent.ts3j.event.ChannelListEvent) {
+                    refreshLists()
+                }
+
                 override fun onClientComposing(e: ClientChatComposingEvent) { }
 
                 override fun onDisconnected(e: com.github.manevolent.ts3j.event.DisconnectedEvent) {
@@ -282,8 +289,14 @@ class RealTs3Engine(context: Context) : TsEngine {
             val pw = params.password.ifBlank { null }
             c.connect(addr, pw, 15000L)
             c.subscribeAll()
-            // TS6 compatibility: some servers refuse very new client versions; ts3j default is fine.
-            updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = params.host, myMemberId = MemberId(c.clientId)) }
+            val realName = try {
+                val cmd = SingleCommand("serverinfo", ProtocolRole.CLIENT)
+                val resp: Iterable<com.github.manevolent.ts3j.command.SingleCommand> = c.executeCommand(cmd).get(5000)
+                val first = resp.firstOrNull()
+                val n: String? = first?.get("virtualserver_name")?.value
+                n?.takeIf { it.isNotBlank() }
+            } catch (_: Exception) { null }
+            updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = realName ?: params.host, myMemberId = MemberId(c.clientId)) }
             refreshLists()
             Outcome.Ok(Unit)
         } catch (e: Exception) {

@@ -50,6 +50,7 @@ import ts.fortytwo.ui.RowSpacer
 import ts.fortytwo.ui.SecondaryButton
 import ts.fortytwo.ui.TalkingDot
 import ts.fortytwo.ui.VSpacer
+import ts.fortytwo.ui.AchaemenidStrip
 
 data class ServerUiState(
     val serverName: String,
@@ -88,7 +89,7 @@ fun ServerScreen(
             ) { BasicText("◆", style = TextStyle(color = C_WHITE, fontSize = 22.sp, fontWeight = FontWeight.Bold)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                BasicText(state.serverName.ifBlank { "Your server" }, style = TextStyle(color = C_WHITE, fontSize = 21.sp, fontWeight = FontWeight.Bold))
+                BasicText(state.serverName.ifBlank { "Your server" }, style = TextStyle(color = ts.fortytwo.ui.C_GOLD_LIGHT, fontSize = 21.sp, fontWeight = FontWeight.Bold))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     Box(Modifier.size(9.dp).clip(CircleShape).background(C_ACCENT))
                     Spacer(Modifier.width(6.dp))
@@ -97,6 +98,7 @@ fun ServerScreen(
             }
         }
 
+        AchaemenidStrip(Modifier.padding(top = 12.dp))
         VSpacer(16)
         VoiceCardSimple(voiceMode, isTalking, onVoiceMode, onPushToTalkChange)
 

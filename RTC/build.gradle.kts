@@ -113,6 +113,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceSets.getByName("main").java.srcDirs("../thirdparty/ts3j/src/main/java")
     kotlinOptions {
         jvmTarget = "17"
     }
@@ -148,6 +149,8 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    // ts3j (Apache-2.0) sources vendored in thirdparty/ts3j + its 4 deps as jars
+    implementation(files("../libs/bcprov-jdk15on-1.67.jar", "../libs/dnsjava-2.1.8.jar", "../libs/ini4j-0.5.1.jar", "../libs/commons-lang-2.6.jar"))
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.security.crypto)
     implementation(libs.kotlinx.coroutines.core)

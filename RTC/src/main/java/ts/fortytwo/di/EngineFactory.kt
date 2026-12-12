@@ -1,13 +1,17 @@
 package ts.fortytwo.di
 
+import android.content.Context
 import ts.fortytwo.core.AppError
 import ts.fortytwo.core.Outcome
 import ts.fortytwo.engine.TsEngine
 import ts.fortytwo.engine.demo.DemoEngine
+import ts.fortytwo.engine.real.RealTs3Engine
 
 object EngineFactory {
-    fun create(id: String): Outcome<TsEngine> = when (id) {
+    fun create(id: String, context: Context? = null): Outcome<TsEngine> = when (id) {
         "demo" -> Outcome.Ok(DemoEngine())
+        "ts3j-real", "real" -> if (context == null) Outcome.Err(AppError.Validation("context required"))
+            else Outcome.Ok(RealTs3Engine(context))
         else -> Outcome.Err(AppError.Unsupported("engine $id not supported"))
     }
 }

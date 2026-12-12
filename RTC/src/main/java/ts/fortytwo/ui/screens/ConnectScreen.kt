@@ -49,6 +49,8 @@ import ts.fortytwo.ui.C_WHITE
 import ts.fortytwo.ui.PrimaryButton
 import ts.fortytwo.ui.ToggleSwitch
 import ts.fortytwo.ui.VSpacer
+import ts.fortytwo.ui.AchaemenidStrip
+import ts.fortytwo.ui.FaravaharMark
 
 @Composable
 fun ConnectScreen(
@@ -115,10 +117,16 @@ fun ConnectScreen(
             }
             Spacer(Modifier.width(14.dp))
             Column {
-                BasicText("Welcome to TS42", style = TextStyle(color = C_WHITE, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
+                BasicText("Welcome to TS42", style = TextStyle(color = ts.fortytwo.ui.C_GOLD_LIGHT, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
                 BasicText("Talk with your friends, easily.", style = TextStyle(color = C_MUTED, fontSize = 15.sp))
             }
         }
+
+        Column(
+            Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) { FaravaharMark() }
+        AchaemenidStrip(Modifier.padding(top = 10.dp))
 
         if (joinLink.isNotBlank()) {
             Box(
