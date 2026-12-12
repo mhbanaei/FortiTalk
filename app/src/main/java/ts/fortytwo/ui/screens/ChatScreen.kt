@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,9 @@ fun ChatScreen(
 ) {
     var draft by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onSendImage(uri.toString())
+    }
     Column(Modifier.fillMaxSize().background(C_BG).padding(horizontal = 16.dp, vertical = 12.dp)) {
         AppTopBar(title = title, subtitle = "${messages.size} messages", onBack = onBack)
         Column(
@@ -137,7 +142,7 @@ fun ChatScreen(
         ) {
             Box(
                 Modifier.size(44.dp).clip(CircleShape).background(C_CARD).border(1.dp, C_BORDER, CircleShape)
-                    .clickable { onSendImage("image://photo-1") },
+                    .clickable { imageLauncher.launch("image/*") },
                 contentAlignment = Alignment.Center
             ) { BasicText("＋", style = TextStyle(color = C_WHITE, fontSize = 22.sp, fontWeight = FontWeight.Bold)) }
             Spacer(Modifier.width(10.dp))

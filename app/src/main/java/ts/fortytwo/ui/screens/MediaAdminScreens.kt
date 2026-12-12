@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,13 +76,17 @@ fun FilesScreen(
     onDelete: (ChannelFile) -> Unit,
     onUploadDemo: () -> Unit,
     onBack: () -> Unit = {},
+    onPickUpload: (String) -> Unit = { _ -> onUploadDemo() },
 ) {
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) onPickUpload(uri.toString())
+    }
     Column(
         Modifier.fillMaxSize().background(C_BG).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         AppTopBar("Channel files", channelName, onBack)
         if (canUpload) {
-            PrimaryButton("⬆  Upload file", Modifier.fillMaxWidth()) { onUploadDemo() }
+            PrimaryButton("⬆  Upload file", Modifier.fillMaxWidth()) { uploadLauncher.launch("*/*") }
             VSpacer(6)
         }
         SectionTitle("Files in this channel")

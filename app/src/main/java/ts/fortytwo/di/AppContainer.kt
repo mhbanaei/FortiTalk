@@ -21,7 +21,7 @@ class AppContainer(private val context: Context) {
     val clock: Clock = SystemClock()
     val dispatchers: DispatcherProvider = DefaultDispatcherProvider()
     val logger: Logger = Logger(clock)
-    val engine: TsEngine = when (val r = EngineFactory.create("ts3j-real", context)) {
+    val engine: TsEngine = when (val r = EngineFactory.create("pocketts", context)) {
         is ts.fortytwo.core.Outcome.Ok -> r.value
         is ts.fortytwo.core.Outcome.Err -> throw IllegalStateException(r.error.toString())
     }

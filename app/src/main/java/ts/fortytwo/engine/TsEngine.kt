@@ -32,6 +32,9 @@ interface TsEngine {
     suspend fun listChannelFiles(channelId: ChannelId, path: String): Outcome<List<ChannelFile>> =
         Outcome.Ok(emptyList())
     suspend fun uploadFile(channelId: ChannelId, path: String, name: String, size: Long): Outcome<Unit> = Outcome.Ok(Unit)
+    // Real file pick (content:// Uri as a string): PocketTsEngine overrides this.
+    suspend fun uploadFromUri(channelId: ChannelId, uri: String): Outcome<Unit> =
+        uploadFile(channelId, uri, uri.substringAfterLast('/'), 0)
     suspend fun downloadFile(channelId: ChannelId, path: String): Outcome<Unit> = Outcome.Ok(Unit)
     suspend fun deleteFile(channelId: ChannelId, path: String): Outcome<Unit> = Outcome.Ok(Unit)
 
