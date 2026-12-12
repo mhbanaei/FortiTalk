@@ -23,8 +23,18 @@ configurations.all {
         if (req.group == "androidx.annotation" && req.name == "annotation") {
             useVersion("1.8.1")
         }
-        if (req.group == "androidx.compose.ui" && (req.name == "ui-text" || req.name == "ui-util")) {
+        if (req.group == "androidx.compose.ui" && (req.name == "ui" || req.name == "ui-text" || req.name == "ui-util" || req.name == "ui-graphics" || req.name == "ui-unit" || req.name == "ui-geometry")) {
             useVersion("1.4.3")
+        }
+        if (req.group == "androidx.activity" && req.name == "activity-ktx") {
+            useVersion("1.7.0")
+        }
+        if (req.group.startsWith("androidx.lifecycle")) {
+            if (req.name == "lifecycle-runtime-compose" || req.name == "lifecycle-runtime-compose-android") useVersion("2.8.3")
+            else useVersion("2.6.1")
+        }
+        if (req.group == "androidx.compose.animation" && (req.name == "animation" || req.name == "animation-core" || req.name == "animation-graphics")) {
+            useVersion("1.3.3")
         }
         if (req.group == "androidx.compose.runtime" && req.name == "runtime") {
             useVersion("1.6.8")
@@ -131,6 +141,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.compose.ui)
+    implementation("androidx.compose.foundation:foundation:1.4.3")
+    implementation("androidx.navigation:navigation-compose:2.6.0")
+    implementation("androidx.compose.foundation:foundation-layout:1.4.3")
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

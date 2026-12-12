@@ -25,6 +25,7 @@ style:
 naming:
   FunctionNaming:
     active: true
+    functionPattern: '[a-zA-Z][a-zA-Z0-9]*'
 
 performance:
   SpreadOperator:
