@@ -31,7 +31,7 @@ class AppContainer(private val context: Context) {
     val keystoreGuard: KeystoreGuard = KeystoreGuard()
     val identityCrypto: IdentityCrypto = IdentityCrypto(keystoreGuard.ensureKey())
     val settingsRepository: SettingsRepository = SettingsRepository(secureStore)
-    val favoritesRepository: FavoritesRepository = FavoritesRepository(database.favoriteServerDao())
+    val favoritesRepository: FavoritesRepository = FavoritesRepository(database.favoriteServerDao(), identityCrypto)
     val identitiesRepository: IdentitiesRepository = IdentitiesRepository(database.identityDao(), identityCrypto)
     val chatRepository: ChatRepository = ChatRepository(database.chatMessageDao())
     val transferRepository: TransferRepository = TransferRepository(database.transferDao())

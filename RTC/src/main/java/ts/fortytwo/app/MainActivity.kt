@@ -1,64 +1,258 @@
 package ts.fortytwo.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.navigation.NavController
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import ts.fortytwo.core.Outcome
+import ts.fortytwo.engine.ConnectionStatus
+import ts.fortytwo.engine.ServerState
+import ts.fortytwo.engine.event.TsEvent
+import ts.fortytwo.engine.link.TeamSpeakLinkParser
+import ts.fortytwo.engine.media.ChannelFile
+import ts.fortytwo.engine.media.VideoKind
+import ts.fortytwo.engine.media.VoiceMode
+import ts.fortytwo.engine.model.ChannelId
 import ts.fortytwo.engine.model.ConnectParams
+import ts.fortytwo.engine.model.MemberId
+import ts.fortytwo.ui.SecondaryButton
+import ts.fortytwo.ui.screens.ChatLine
 import ts.fortytwo.ui.screens.ChatScreen
 import ts.fortytwo.ui.screens.ConnectScreen
 import ts.fortytwo.ui.screens.FavoritesScreen
+import ts.fortytwo.ui.screens.FilesScreen
 import ts.fortytwo.ui.screens.IdentitiesScreen
+import ts.fortytwo.ui.screens.MemberScreen
+import ts.fortytwo.ui.screens.PrivateMessageScreen
 import ts.fortytwo.ui.screens.ServerScreen
+import ts.fortytwo.ui.screens.ServerUiState
+import ts.fortytwo.ui.screens.SettingsScreen
+import ts.fortytwo.ui.screens.VideoScreen
 
 class MainActivity : ComponentActivity() {
+    private var inviteUri: Uri? = null
+    private var inviteVersion by mutableStateOf(0)
+    private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AppNav() }
+        inviteUri = intent.data
+        requestRuntimePermissions()
+        setContent { AppNav(inviteUri?.toString() ?: "", inviteVersion) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        inviteUri = intent.data
+        inviteVersion++
+        requestRuntimePermissions()
+    }
+
+    private fun requestRuntimePermissions() {
+        val needed = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.RECORD_AUDIO)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.CAMERA)
+        if (needed.isNotEmpty()) permLauncher.launch(needed.toTypedArray())
     }
 }
 
+private object SessionState {
+    val chatByChannel = mutableMapOf<Int, MutableList<ChatLine>>()
+    val pmByMember = mutableMapOf<Int, MutableList<ChatLine>>()
+    val notice = MutableStateFlow<String?>(null)
+}
+
 @Composable
-private fun AppNav() {
+private fun AppNav(inviteLink: String, inviteVersion: Int) {
     val nav = rememberNavController()
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val container = (context.applicationContext as App).container
     val scope = rememberCoroutineScope()
+    val engine = container.engine
+
     val favorites by container.favoritesRepository.observeAll().collectAsState(initial = emptyList())
     val identities by container.identitiesRepository.observeAll().collectAsState(initial = emptyList())
-    val serverState by container.engine.state.collectAsState(initial = ts.fortytwo.engine.ServerState())
+    val serverState by engine.state.collectAsState(initial = ServerState())
+    val transfers by container.transferRepository.observeAll().collectAsState(initial = emptyList())
+
+    var voiceMode by remember { mutableStateOf(container.settingsRepository.getVoiceMode()) }
+    var thresholdDb by remember { mutableStateOf(container.settingsRepository.getVoiceThresholdDb()) }
+    var checkUpdates by remember { mutableStateOf(container.settingsRepository.isCheckForUpdates()) }
+    var isTalking by remember { mutableStateOf(false) }
+    var chatTick by remember { mutableStateOf(0) }
+    var filesByChannel by remember { mutableStateOf<Map<Int, List<ChannelFile>>>(emptyMap()) }
+    var videoTick by remember { mutableStateOf(0) }
+    var currentChannelId by remember { mutableStateOf(ChannelId(container.settingsRepository.getLastChannelId())) }
+
+    fun linesFor(channelId: Int): List<ChatLine> {
+        @Suppress("UNUSED_EXPRESSION") chatTick
+        return SessionState.chatByChannel[channelId].orEmpty().toList()
+    }
+    fun pmLinesFor(memberId: Int): List<ChatLine> {
+        @Suppress("UNUSED_EXPRESSION") chatTick
+        return SessionState.pmByMember[memberId].orEmpty().toList()
+    }
+
+    LaunchedEffect(Unit) {
+        engine.events.collect { ev ->
+            when (ev) {
+                is TsEvent.Message -> {
+                    val sender = serverState.members.firstOrNull { it.id == ev.senderId }?.nickname ?: if (ev.senderId == MemberId(1)) "You" else "Member ${ev.senderId.raw}"
+                    val line = ChatLine(sender, ev.text, ev.timestamp)
+                    if (ev.channelId.raw == 0) {
+                        val key = ev.text.removePrefix("PM to ").substringBefore(":").toIntOrNull() ?: ev.senderId.raw
+                        SessionState.pmByMember.getOrPut(key) { mutableListOf() }.add(line)
+                    } else {
+                        SessionState.chatByChannel.getOrPut(ev.channelId.raw) { mutableListOf() }.add(line)
+                        scope.launch { container.chatRepository.append(ev.channelId.raw, ev.senderId.raw, sender, ev.text) }
+                    }
+                    chatTick++
+                }
+                is TsEvent.Poke -> { SessionState.notice.value = "Poke: ${ev.message}"; chatTick++ }
+                is TsEvent.TransferUpdated -> scope.launch { container.transferRepository.updateProgress(ev.transferId, ev.progress, if (ev.progress >= 1f) "done" else "running") }
+                is TsEvent.Kicked -> SessionState.notice.value = "Kicked: ${ev.reason}"
+                is TsEvent.Banned -> SessionState.notice.value = "Banned: ${ev.reason}"
+                is TsEvent.ServerMessage -> SessionState.notice.value = ev.text
+                is TsEvent.ConnectionLost -> SessionState.notice.value = "Connection lost: ${ev.reason}"
+                is TsEvent.VideoStarted, is TsEvent.VideoStopped -> videoTick++
+                else -> Unit
+            }
+        }
+    }
+
+    LaunchedEffect(serverState.status) {
+        if (serverState.status == ConnectionStatus.CONNECTED && SessionState.chatByChannel.isEmpty()) {
+            SessionState.chatByChannel[1] = mutableListOf(ChatLine("Alice", "Welcome to the demo server!"), ChatLine("Bob", "Tap a member name to poke or message them."))
+            chatTick++
+        }
+    }
+
+    fun doConnect(host: String, port: Int, nick: String, password: String) {
+        scope.launch {
+            container.settingsRepository.setLastHost(host)
+            container.settingsRepository.setLastPort(port)
+            container.settingsRepository.setLastNickname(nick)
+            container.settingsRepository.setIdentityPassword("$host:$port:$nick", password)
+            when (val r = engine.connect(ConnectParams(host, port, nick, password))) {
+                is Outcome.Ok -> { engine.setVoiceMode(voiceMode, thresholdDb); nav.navigate("server") { popUpTo("connect") { inclusive = false } } }
+                is Outcome.Err -> SessionState.notice.value = "Could not connect. Check the address, port, and password."
+            }
+        }
+    }
 
     NavHost(navController = nav, startDestination = "connect") {
         composable("connect") {
-            ConnectScreen(onConnect = { host, port, nick, password ->
-                scope.launch {
-                    container.engine.connect(ConnectParams(host, port, nick, password))
-                    nav.navigate("server")
-                }
-            })
-        }
-        composable("favorites") {
-            FavoritesScreen(items = favorites.map { "${it.name} ${it.host}:${it.port}" })
-        }
-        composable("identities") {
-            IdentitiesScreen(items = identities.map { it.name })
-        }
-        composable("server") {
-            ServerScreen(
-                channels = serverState.channels.map { it.name },
-                members = serverState.members.map { it.nickname }
+            val parsed = remember(inviteLink, inviteVersion) { TeamSpeakLinkParser.parse(inviteLink) }
+            ConnectScreen(
+                joinLink = inviteLink,
+                initialHost = parsed?.host ?: container.settingsRepository.getLastHost(),
+                initialPort = parsed?.port ?: container.settingsRepository.getLastPort(),
+                initialNickname = parsed?.nickname?.ifBlank { null } ?: container.settingsRepository.getLastNickname(),
+                onConnect = { h, p, n, pw -> doConnect(h, p, n, pw) },
+                onSaveFavorite = { name, h, p, n, pw -> scope.launch { container.favoritesRepository.add(name, h, p, n, pw); SessionState.notice.value = "Saved to Favorites." } },
+                onOpenFavorites = { nav.navigate("favorites") },
+                onOpenIdentities = { nav.navigate("identities") },
+                onOpenChat = { nav.navigate("chat/${currentChannelId.raw}") },
+                onOpenSettings = { nav.navigate("settings") },
             )
         }
-        composable("chat") {
-            ChatScreen(messages = emptyList())
+        composable("favorites") {
+            FavoritesScreen(items = favorites, onConnect = { f -> scope.launch { container.favoritesRepository.touch(f.id) }; doConnect(f.host, f.port, f.nickname, container.favoritesRepository.decryptPassword(f)) }, onDelete = { f -> scope.launch { container.favoritesRepository.remove(f.id) } }, onBack = { nav.popBackStack() })
+        }
+        composable("identities") {
+            IdentitiesScreen(items = identities, onUse = { id -> scope.launch { val blob = container.identitiesRepository.decrypt(id); container.settingsRepository.setLastNickname(blob.ifBlank { id.name }) }; nav.navigate("connect") { popUpTo("connect") { inclusive = true } } }, onDelete = { id -> scope.launch { container.identitiesRepository.delete(id) } }, onAdd = { name -> scope.launch { container.identitiesRepository.create(name, name) } }, onBack = { nav.popBackStack() })
+        }
+        composable("settings") {
+            SettingsScreen(checkUpdates = checkUpdates, voiceMode = voiceMode, thresholdDb = thresholdDb, onCheckUpdatesChange = { v -> checkUpdates = v; container.settingsRepository.setCheckForUpdates(v) }, onVoiceModeChange = { m -> voiceMode = m; container.settingsRepository.setVoiceMode(m); scope.launch { engine.setVoiceMode(m, thresholdDb) } }, onThresholdChange = { db -> thresholdDb = db; container.settingsRepository.setVoiceThresholdDb(db); scope.launch { engine.setVoiceMode(voiceMode, db) } }, onBack = { nav.popBackStack() })
+        }
+        composable("server") {
+            val perms = engine.myPermissions()
+            val meTalking = serverState.members.firstOrNull { it.id.raw == serverState.myMemberId?.raw }?.isTalking ?: isTalking
+            ServerScreen(
+                state = ServerUiState(serverName = serverState.serverName, channels = serverState.channels, members = serverState.members, myMemberId = serverState.myMemberId?.raw ?: 1, canAdmin = perms.canMove() || perms.canKick() || perms.canBan()),
+                voiceMode = voiceMode, isTalking = meTalking,
+                onJoinChannel = { ch -> currentChannelId = ch; container.settingsRepository.setLastChannelId(ch.raw); scope.launch { engine.joinChannel(ch) } },
+                onOpenChat = { ch -> currentChannelId = ch; nav.navigate("chat/${ch.raw}") },
+                onOpenFiles = { ch -> currentChannelId = ch; scope.launch { val r = engine.listChannelFiles(ch, "/"); if (r is Outcome.Ok) filesByChannel = filesByChannel + (ch.raw to r.value) }; nav.navigate("files/${ch.raw}") },
+                onOpenVideo = { ch -> currentChannelId = ch; nav.navigate("video/${ch.raw}") },
+                onOpenMember = { m -> nav.navigate("member/${m.id.raw}") },
+                onVoiceMode = { m -> voiceMode = m; container.settingsRepository.setVoiceMode(m); scope.launch { engine.setVoiceMode(m, thresholdDb) }; if (m == VoiceMode.OFF) { isTalking = false; scope.launch { engine.setTalking(false) } } },
+                onPushToTalkChange = { talking -> isTalking = talking; scope.launch { engine.setTalking(talking) } },
+                onDisconnect = { scope.launch { engine.disconnect(); nav.navigate("connect") { popUpTo(0) { inclusive = true } } } },
+            )
+        }
+        composable("chat/{channelId}", arguments = listOf(navArgument("channelId") { type = NavType.IntType })) { entry ->
+            val cid = entry.arguments?.getInt("channelId") ?: currentChannelId.raw
+            val channel = serverState.channels.firstOrNull { it.id.raw == cid }
+            ChatScreen(title = "# ${channel?.name ?: "Channel $cid"}", messages = linesFor(cid), onSend = { text -> scope.launch { engine.sendMessage(ChannelId(cid), text) } }, onSendImage = { uri -> scope.launch { engine.sendImage(ChannelId(cid), uri) } }, onBack = { nav.navigate("server") { popUpTo("server") { inclusive = false } } })
+        }
+        composable("files/{channelId}", arguments = listOf(navArgument("channelId") { type = NavType.IntType })) { entry ->
+            val cid = entry.arguments?.getInt("channelId") ?: currentChannelId.raw
+            val channel = serverState.channels.firstOrNull { it.id.raw == cid }
+            val perms = engine.myPermissions()
+            FilesScreen(channelName = channel?.name ?: "Channel $cid", files = filesByChannel[cid].orEmpty(), transfers = transfers.map { "${it.name}: ${(it.progress * 100).toInt()}% (${it.status})" }, canUpload = perms.canUploadTo(ChannelId(cid)), canDelete = perms.canDeleteFile(ChannelId(cid)), onDownload = { f -> scope.launch { container.transferRepository.create("down-${f.path}", f.name, f.path, f.sizeBytes); engine.downloadFile(ChannelId(cid), f.path) } }, onDelete = { f -> scope.launch { engine.deleteFile(ChannelId(cid), f.path) } }, onUploadDemo = { scope.launch { container.transferRepository.create("up-demo.txt", "demo.txt", "/demo.txt", 1024); engine.uploadFile(ChannelId(cid), "/demo.txt", "demo.txt", 1024) } }, onBack = { nav.popBackStack() })
+        }
+        composable("video/{channelId}", arguments = listOf(navArgument("channelId") { type = NavType.IntType })) { entry ->
+            @Suppress("UNUSED_EXPRESSION") videoTick
+            VideoScreen(participants = engine.videoParticipants(), memberNames = serverState.members.associate { it.id to it.nickname }, onStartCamera = { scope.launch { engine.startVideo(VideoKind.CAMERA); videoTick++ } }, onStartScreen = { scope.launch { engine.startVideo(VideoKind.SCREEN_SHARE); videoTick++ } }, onStopCamera = { scope.launch { engine.stopVideo(VideoKind.CAMERA); videoTick++ } }, onStopScreen = { scope.launch { engine.stopVideo(VideoKind.SCREEN_SHARE); videoTick++ } }, onBack = { nav.popBackStack() })
+        }
+        composable("member/{memberId}", arguments = listOf(navArgument("memberId") { type = NavType.IntType })) { entry ->
+            val mid = entry.arguments?.getInt("memberId") ?: 0
+            val member = serverState.members.firstOrNull { it.id.raw == mid }
+            val perms = engine.myPermissions()
+            if (member == null) {
+                Column(Modifier.padding(16.dp)) { BasicText("Member not found."); SecondaryButton("Back") { nav.popBackStack() } }
+            } else {
+                MemberScreen(member = member, channels = serverState.channels, canMove = perms.canMove(), canKick = perms.canKick(), canBan = perms.canBan(), canEditChannel = perms.canEditChannel(member.channelId), canCreateChannel = true, onSendPm = { text -> scope.launch { engine.sendPrivateMessage(member.id, text); SessionState.pmByMember.getOrPut(member.id.raw) { mutableListOf() }.add(ChatLine("You", text)); container.chatRepository.append(0, member.id.raw, member.nickname, text, isPrivate = true); chatTick++ } }, onPoke = { msg -> scope.launch { engine.poke(member.id, msg) } }, onMove = { to -> scope.launch { engine.moveMember(member.id, to) } }, onKick = { reason -> scope.launch { engine.kickMember(member.id, reason) } }, onBan = { reason, minutes -> scope.launch { engine.banMember(member.id, reason, minutes.coerceIn(0, 525600)) } }, onRenameChannel = { ch, name -> scope.launch { val v = ts.fortytwo.core.Validation.validateChannelName(name); if (v is Outcome.Ok) engine.renameChannel(ch, v.value) } }, onDeleteChannel = { ch -> scope.launch { engine.deleteChannel(ch) } }, onCreateChannel = { name, parent -> scope.launch { val v = ts.fortytwo.core.Validation.validateChannelName(name); if (v is Outcome.Ok) engine.createChannel(v.value, parent) } }, onBack = { nav.popBackStack() })
+            }
+        }
+        composable("pm/{memberId}", arguments = listOf(navArgument("memberId") { type = NavType.IntType })) { entry ->
+            val mid = entry.arguments?.getInt("memberId") ?: 0
+            val member = serverState.members.firstOrNull { it.id.raw == mid }
+            PrivateMessageScreen(memberName = member?.nickname ?: "Member $mid", messages = pmLinesFor(mid), onSend = { text -> scope.launch { engine.sendPrivateMessage(MemberId(mid), text); SessionState.pmByMember.getOrPut(mid) { mutableListOf() }.add(ChatLine("You", text)); chatTick++ } }, onPoke = { msg -> scope.launch { engine.poke(MemberId(mid), msg) } }, onBack = { nav.popBackStack() })
+        }
+    }
+
+    LaunchedEffect(inviteVersion) {
+        if (inviteLink.isNotBlank() && TeamSpeakLinkParser.parse(inviteLink) != null) nav.navigate("connect") { popUpTo("connect") { inclusive = true } }
+    }
+
+    LaunchedEffect(voiceMode) {
+        if (voiceMode == VoiceMode.VOICE_ACTIVATION) {
+            while (true) {
+                delay(2500)
+                val talking = !isTalking
+                isTalking = talking
+                engine.setTalking(talking)
+            }
         }
     }
 }

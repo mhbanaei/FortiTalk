@@ -1,16 +1,42 @@
 package ts.fortytwo.data.repo
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import ts.fortytwo.data.db.FavoriteServerDao
 import ts.fortytwo.data.db.FavoriteServerEntity
+import ts.fortytwo.security.IdentityCrypto
 
-class FavoritesRepository(private val dao: FavoriteServerDao) {
+class FavoritesRepository(
+    private val dao: FavoriteServerDao,
+    private val crypto: IdentityCrypto? = null,
+) {
     fun observeAll(): Flow<List<FavoriteServerEntity>> = dao.observeAll()
-    suspend fun add(name: String, host: String, port: Int, nickname: String): Long =
-        dao.insert(FavoriteServerEntity(name = name, host = host, port = port, nickname = nickname, lastUsed = System.currentTimeMillis()))
+
+    suspend fun add(name: String, host: String, port: Int, nickname: String, password: String = ""): Long {
+        val enc = if (password.isEmpty() || crypto == null) "" else crypto.encrypt(password)
+        return dao.insert(
+            FavoriteServerEntity(
+                name = name,
+                host = host,
+                port = port,
+                nickname = nickname,
+                passwordEncrypted = enc,
+                lastUsed = System.currentTimeMillis()
+            )
+        )
+    }
+
     suspend fun remove(id: Long) = dao.deleteById(id)
+
     suspend fun touch(id: Long) {
         dao.getById(id)?.let { dao.update(it.copy(lastUsed = System.currentTimeMillis())) }
+    }
+
+    fun decryptPassword(entity: FavoriteServerEntity): String {
+        if (entity.passwordEncrypted.isBlank() || crypto == null) return ""
+        return try {
+            crypto.decrypt(entity.passwordEncrypted)
+        } catch (e: Exception) {
+            ""
+        }
     }
 }
