@@ -1,6 +1,6 @@
 package ts.fortytwo.security
 
-import android.util.Base64
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -12,11 +12,11 @@ class IdentityCrypto(private val key: SecretKey) {
         val iv = cipher.iv
         val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         val out = iv + ct
-        return Base64.encodeToString(out, Base64.NO_WRAP)
+        return Base64.getEncoder().withoutPadding().encodeToString(out)
     }
 
     fun decrypt(blob: String): String {
-        val raw = Base64.decode(blob, Base64.NO_WRAP)
+        val raw = Base64.getDecoder().decode(blob)
         val iv = raw.copyOfRange(0, 12)
         val ct = raw.copyOfRange(12, raw.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
