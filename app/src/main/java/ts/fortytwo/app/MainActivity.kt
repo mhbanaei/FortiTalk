@@ -131,7 +131,7 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
         engine.events.collect { ev ->
             when (ev) {
                 is TsEvent.Message -> {
-                    val sender = serverState.members.firstOrNull { it.id == ev.senderId }?.nickname ?: if (ev.senderId == MemberId(1)) "You" else "Member ${ev.senderId.raw}"
+                    val sender = if (ev.senderId == serverState.myMemberId) "You" else serverState.members.firstOrNull { it.id == ev.senderId }?.nickname ?: "Member ${ev.senderId.raw}"
                     val line = ChatLine(sender, ev.text, ev.timestamp)
                     if (ev.channelId.raw == 0) {
                         val key = ev.text.removePrefix("PM to ").substringBefore(":").toIntOrNull() ?: ev.senderId.raw
@@ -143,7 +143,7 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
                     ActivityLog.info("CHAT", "Message received in channel ${ev.channelId.raw} from $sender (${ev.text.length} chars)")
                     chatTick++
                 }
-                is TsEvent.Poke -> { ActivityLog.info("EVENT", "Poke received: ${ev.message.take(60)}"); SessionState.notice.value = "Poke: ${ev.message}"; chatTick++ }
+                is TsEvent.Poke -> { val who = serverState.members.firstOrNull { it.id == ev.fromId }?.nickname ?: "Someone"; ActivityLog.info("EVENT", "Poke received from $who: ${ev.message.take(60)}"); SessionState.notice.value = ev.message.ifBlank { "$who poked you" }; chatTick++ }
                 is TsEvent.TransferUpdated -> scope.launch { container.transferRepository.updateProgress(ev.transferId, ev.progress, if (ev.progress >= 1f) "done" else "running") }
                 is TsEvent.Kicked -> { ActivityLog.warn("EVENT", "Kicked: ${ev.reason}"); SessionState.notice.value = "Kicked: ${ev.reason}" }
                 is TsEvent.Banned -> { ActivityLog.warn("EVENT", "Banned: ${ev.reason}"); SessionState.notice.value = "Banned: ${ev.reason}" }
@@ -156,10 +156,7 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
     }
 
     LaunchedEffect(serverState.status) {
-        if (serverState.status == ConnectionStatus.CONNECTED && SessionState.chatByChannel.isEmpty()) {
-            SessionState.chatByChannel[1] = mutableListOf(ChatLine("Alice", "Welcome!"), ChatLine("Bob", "Tap a member name to poke or message them."))
-            chatTick++
-        }
+        // No fake seed messages. Chat stays empty on a real server.
     }
 
     fun doConnect(host: String, port: Int, nick: String, password: String) {
@@ -222,18 +219,18 @@ private fun AppNav(inviteLink: String, inviteVersion: Int) {
                 voiceMode = voiceMode, isTalking = meTalking,
                 onJoinChannel = { ch -> currentChannelId = ch; container.settingsRepository.setLastChannelId(ch.raw); ActivityLog.action("CHANNEL", "Join channel id=${ch.raw}"); scope.launch { engine.joinChannel(ch) } },
                 onOpenChat = { ch -> currentChannelId = ch; ActivityLog.action("NAV", "Open chat channel ${ch.raw}"); nav.navigate("chat/${ch.raw}") },
-                onOpenFiles = { ch -> currentChannelId = ch; ActivityLog.action("NAV", "Open files channel ${ch.raw}"); scope.launch { val r = engine.listChannelFiles(ch, "/"); if (r is Outcome.Ok) filesByChannel = filesByChannel + (ch.raw to r.value) }; nav.navigate("files/${ch.raw}") },
-                onOpenVideo = { ch -> currentChannelId = ch; nav.navigate("video/${ch.raw}") },
+                onOpenFiles = { ch -> currentChannelId = ch; ActivityLog.action("NAV", "Open files channel ${ch.raw}"); scope.launch { val r = engine.listChannelFiles(ch, "/"); if (r is Outcome.Ok) filesByChannel = filesByChannel + (ch.raw to r.value) else { ActivityLog.warn("FILES", "listChannelFiles failed: $r"); SessionState.notice.value = "Channel files are not available in the TS3 engine yet." } }; nav.navigate("files/${ch.raw}") },
+                onOpenVideo = { ch -> currentChannelId = ch; ActivityLog.action("NAV", "Open video channel ${ch.raw}"); SessionState.notice.value = "Video needs the official client. It is not in the TS3 protocol."; nav.navigate("video/${ch.raw}") },
                 onOpenMember = { m -> nav.navigate("member/${m.id.raw}") },
-                onVoiceMode = { m -> voiceMode = m; container.settingsRepository.setVoiceMode(m); scope.launch { engine.setVoiceMode(m, thresholdDb) }; if (m == VoiceMode.OFF) { isTalking = false; scope.launch { engine.setTalking(false) } } },
-                onPushToTalkChange = { talking -> isTalking = talking; scope.launch { engine.setTalking(talking) } },
+                onVoiceMode = { m -> voiceMode = m; container.settingsRepository.setVoiceMode(m); ActivityLog.action("VOICE", "Voice mode = $m"); scope.launch { engine.setVoiceMode(m, thresholdDb) }; if (m == VoiceMode.OFF) { isTalking = false; scope.launch { engine.setTalking(false) } } },
+                onPushToTalkChange = { talking -> isTalking = talking; ActivityLog.action("VOICE", "Push-to-talk = $talking"); scope.launch { engine.setTalking(talking) } },
                 onDisconnect = { ActivityLog.action("CONNECT", "Disconnect tap"); scope.launch { engine.disconnect(); ActivityLog.info("CONNECT", "Disconnected"); nav.navigate("connect") { popUpTo(0) { inclusive = true } } } },
             )
         }
         composable("chat/{channelId}", arguments = listOf(navArgument("channelId") { type = NavType.IntType })) { entry ->
             val cid = entry.arguments?.getInt("channelId") ?: currentChannelId.raw
             val channel = serverState.channels.firstOrNull { it.id.raw == cid }
-            ChatScreen(title = "# ${channel?.name ?: "Channel $cid"}", messages = linesFor(cid), onSend = { text -> ActivityLog.action("CHAT", "Send channel message cid=$cid len=${text.length}"); scope.launch { engine.sendMessage(ChannelId(cid), text) } }, onSendImage = { uri -> scope.launch { engine.sendImage(ChannelId(cid), uri) } }, onBack = { nav.navigate("server") { popUpTo("server") { inclusive = false } } })
+            ChatScreen(title = "# ${channel?.name ?: "Channel $cid"}", messages = linesFor(cid), onSend = { text -> ActivityLog.action("CHAT", "Send channel message cid=$cid len=${text.length}"); scope.launch { engine.sendMessage(ChannelId(cid), text) } }, onSendImage = { uri -> scope.launch { val r = engine.sendImage(ChannelId(cid), uri); if (r is Outcome.Err) { ActivityLog.warn("CHAT", "sendImage failed: ${r.error}"); SessionState.notice.value = "Images are not supported by the TS3 engine." } } }, onBack = { nav.navigate("server") { popUpTo("server") { inclusive = false } } })
         }
         composable("files/{channelId}", arguments = listOf(navArgument("channelId") { type = NavType.IntType })) { entry ->
             val cid = entry.arguments?.getInt("channelId") ?: currentChannelId.raw

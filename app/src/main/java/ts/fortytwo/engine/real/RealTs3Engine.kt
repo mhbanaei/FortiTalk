@@ -82,6 +82,8 @@ class RealTs3Engine(context: Context) : TsEngine {
     override val events: Flow<TsEvent> = _events.asSharedFlow()
 
     @Volatile private var client: LocalTeamspeakClientSocket? = null
+    @Volatile private var myClientIdState: Int = 0
+    @Volatile private var intentionalDisconnect: Boolean = false
     private val msgSeq = AtomicLong(1)
     private val players = ConcurrentHashMap<Int, AndroidOpusPlayer>()
     private val talkingClients = ConcurrentHashMap<Int, Boolean>()
@@ -145,6 +147,7 @@ class RealTs3Engine(context: Context) : TsEngine {
                     )
                 }
             } catch (e: Exception) {
+                ActivityLog.error("ENGINE", "refreshLists FAILED ${e.javaClass.simpleName}: ${e.message ?: ""}")
                 val msg = e.message ?: ""
                 if (msg.contains("permission", ignoreCase = true)) {
                     _events.tryEmit(TsEvent.ServerMessage("This server hides its channel list. Ask an admin for permission, or try another server."))
@@ -208,15 +211,16 @@ class RealTs3Engine(context: Context) : TsEngine {
                     val mode = e.targetMode
                     val text = e.message ?: return
                     val invoker = e.invokerId
-                    val sender = e.invokerName.ifBlank { "User $invoker" }
+                    val sender = e.invokerName?.ifBlank { null } ?: _state.value.members.firstOrNull { it.id.raw == invoker }?.nickname ?: if (invoker == myClientIdState) "You" else "User $invoker"
                     val ts = System.currentTimeMillis()
+                    ActivityLog.info("ENGINE", "onTextMessage mode=$mode invoker=$invoker target=${e.get("target")} len=${text.length}")
                     when (mode) {
                         TextMessageTargetMode.CHANNEL -> {
-                            val chId = _state.value.members.firstOrNull { it.id.raw == invoker }?.channelId ?: ChannelId(0)
+                            val tc = e.get("target")?.toIntOrNull() ?: 0
+                            val chId = if (tc > 0) ChannelId(tc) else ChannelId(0)
                             _events.tryEmit(TsEvent.Message(MessageId(msgSeq.getAndIncrement()), chId, MemberId(invoker), text, ts))
                         }
                         TextMessageTargetMode.CLIENT -> {
-                            // PM stored under channel 0 with sender id in our UI convention
                             _events.tryEmit(TsEvent.Message(MessageId(msgSeq.getAndIncrement()), ChannelId(0), MemberId(invoker), text, ts))
                         }
                         TextMessageTargetMode.SERVER -> {
@@ -268,7 +272,11 @@ class RealTs3Engine(context: Context) : TsEngine {
                 }
 
                 override fun onClientPoke(e: ClientPokeEvent) {
-                    _events.tryEmit(TsEvent.Poke(MemberId(e.invokerId), e.message ?: ""))
+                    val invoker = if (e.invokerId > 0) e.invokerId else 0
+                    val who = e.invokerName?.ifBlank { null } ?: _state.value.members.firstOrNull { it.id.raw == invoker }?.nickname ?: "Someone"
+                    val raw = e.message ?: ""
+                    ActivityLog.info("ENGINE", "onClientPoke invoker=$invoker who=$who len=${raw.length}")
+                    _events.tryEmit(TsEvent.Poke(MemberId(invoker), if (raw.isBlank()) "$who poked you" else "$who poked you: $raw"))
                 }
 
                 override fun onChannelList(e: com.github.manevolent.ts3j.event.ChannelListEvent) {
@@ -279,12 +287,18 @@ class RealTs3Engine(context: Context) : TsEngine {
 
                 override fun onDisconnected(e: com.github.manevolent.ts3j.event.DisconnectedEvent) {
                     val reason = e.reasonMessage.ifBlank { "disconnected" }
-                    _events.tryEmit(TsEvent.ConnectionLost(reason))
+                    if (intentionalDisconnect) {
+                        ActivityLog.info("ENGINE", "Disconnected (intentional): $reason")
+                    } else {
+                        ActivityLog.error("ENGINE", "Disconnected: $reason")
+                        _events.tryEmit(TsEvent.ConnectionLost(reason))
+                    }
                     updateState { it.copy(status = ConnectionStatus.DISCONNECTED) }
                     stopAllAudio()
                 }
             })
 
+            intentionalDisconnect = false
             updateState { it.copy(status = ConnectionStatus.CONNECTING, serverName = params.host) }
             val addr = InetSocketAddress(params.host, if (params.port in 1..65535) params.port else 9987)
             val pw = params.password.ifBlank { null }
@@ -297,7 +311,10 @@ class RealTs3Engine(context: Context) : TsEngine {
                 val n: String? = first?.get("virtualserver_name")?.value
                 n?.takeIf { it.isNotBlank() }
             } catch (_: Exception) { null }
-            ActivityLog.info("ENGINE", "ts3j connected, fetching server info and lists"); updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = realName ?: params.host, myMemberId = MemberId(c.clientId)) }
+            ActivityLog.info("ENGINE", "ts3j connected, fetching server info and lists")
+            myClientIdState = c.clientId
+            updateState { it.copy(status = ConnectionStatus.CONNECTED, serverName = realName ?: params.host, myMemberId = MemberId(c.clientId)) }
+            ActivityLog.info("ENGINE", "my client id=${c.clientId}")
             refreshLists()
             Outcome.Ok(Unit)
         } catch (e: Exception) {
@@ -321,6 +338,7 @@ class RealTs3Engine(context: Context) : TsEngine {
     }
 
     private fun disconnectInternal() {
+        intentionalDisconnect = true
         try { client?.disconnect("bye") } catch (_: Exception) {}
         try { client?.close() } catch (_: Exception) {}
         client = null
@@ -332,6 +350,7 @@ class RealTs3Engine(context: Context) : TsEngine {
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
         try {
             c.joinChannel(id.raw, null)
+            myClientIdState = c.clientId
             // optimistic local move for myself
             val myId = c.clientId
             updateState { st -> st.copy(members = st.members.map { m -> if (m.id.raw == myId) m.copy(channelId = id) else m }) }
@@ -345,8 +364,13 @@ class RealTs3Engine(context: Context) : TsEngine {
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
         try {
             c.sendChannelMessage(channelId.raw, text)
+            ActivityLog.info("ENGINE", "sendMessage OK cid=${channelId.raw} len=${text.length}")
             Outcome.Ok(Unit)
         } catch (e: Exception) {
+            ActivityLog.error("ENGINE", "sendMessage FAILED cid=${channelId.raw} ${e.message ?: ""}")
+            _events.tryEmit(TsEvent.ServerMessage("Message failed to send: ${e.message ?: "network error"}"))
+            ActivityLog.error("ENGINE", "sendPrivate FAILED ${e.message ?: ""}")
+            _events.tryEmit(TsEvent.ServerMessage("Private message failed: ${e.message ?: "network error"}"))
             Outcome.Err(AppError.Network(e.message ?: "send failed", e))
         }
     }
@@ -355,6 +379,7 @@ class RealTs3Engine(context: Context) : TsEngine {
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
         try {
             c.sendPrivateMessage(memberId.raw, text)
+            ActivityLog.info("ENGINE", "sendPrivate OK to=${memberId.raw} len=${text.length}")
             Outcome.Ok(Unit)
         } catch (e: Exception) {
             Outcome.Err(AppError.Network(e.message ?: "send failed", e))
@@ -365,8 +390,11 @@ class RealTs3Engine(context: Context) : TsEngine {
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
         try {
             c.clientPoke(memberId.raw, message)
+            ActivityLog.info("ENGINE", "poke OK to=${memberId.raw} len=${message.length}")
             Outcome.Ok(Unit)
         } catch (e: Exception) {
+            ActivityLog.error("ENGINE", "poke FAILED ${e.message ?: ""}")
+            _events.tryEmit(TsEvent.ServerMessage("Poke failed: ${e.message ?: "network error"}"))
             Outcome.Err(AppError.Network(e.message ?: "poke failed", e))
         }
     }
@@ -405,12 +433,12 @@ class RealTs3Engine(context: Context) : TsEngine {
 
     override suspend fun moveMember(memberId: MemberId, toChannel: ChannelId): Outcome<Unit> = withContext(Dispatchers.IO) {
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
-        try { c.clientMove(memberId.raw, toChannel.raw, null); Outcome.Ok(Unit) } catch (e: Exception) { Outcome.Err(AppError.Network(e.message ?: "move failed", e)) }
+        try { c.clientMove(memberId.raw, toChannel.raw, null); ActivityLog.info("ENGINE", "move OK"); _events.tryEmit(TsEvent.ServerMessage("Moved member to the channel.")); Outcome.Ok(Unit) } catch (e: Exception) { ActivityLog.error("ENGINE", "move FAILED ${e.message ?: ""}"); _events.tryEmit(TsEvent.ServerMessage("Move failed: ${e.message ?: "no permission"}")); Outcome.Err(AppError.Network(e.message ?: "move failed", e)) }
     }
 
     override suspend fun kickMember(memberId: MemberId, reason: String): Outcome<Unit> = withContext(Dispatchers.IO) {
         val c = client ?: return@withContext Outcome.Err(AppError.Network("not connected"))
-        try { c.kick(listOf(memberId.raw), reason); Outcome.Ok(Unit) } catch (e: Exception) { Outcome.Err(AppError.Network(e.message ?: "kick failed", e)) }
+        try { c.kick(listOf(memberId.raw), reason); ActivityLog.info("ENGINE", "kick OK"); _events.tryEmit(TsEvent.ServerMessage("Kicked member.")); Outcome.Ok(Unit) } catch (e: Exception) { ActivityLog.error("ENGINE", "kick FAILED ${e.message ?: ""}"); _events.tryEmit(TsEvent.ServerMessage("Kick failed: ${e.message ?: "no permission"}")); Outcome.Err(AppError.Network(e.message ?: "kick failed", e)) }
     }
 
     override suspend fun banMember(memberId: MemberId, reason: String, minutes: Int): Outcome<Unit> = withContext(Dispatchers.IO) {
@@ -418,8 +446,10 @@ class RealTs3Engine(context: Context) : TsEngine {
         try {
             val seconds = if (minutes <= 0) 0 else minutes * 60
             c.banClient(memberId.raw, seconds, reason)
+            ActivityLog.info("ENGINE", "ban OK")
+            _events.tryEmit(TsEvent.ServerMessage("Banned member."))
             Outcome.Ok(Unit)
-        } catch (e: Exception) { Outcome.Err(AppError.Network(e.message ?: "ban failed", e)) }
+        } catch (e: Exception) { ActivityLog.error("ENGINE", "ban FAILED ${e.message ?: ""}"); _events.tryEmit(TsEvent.ServerMessage("Ban failed: ${e.message ?: "no permission"}")); Outcome.Err(AppError.Network(e.message ?: "ban failed", e)) }
     }
 
     override suspend fun createChannel(name: String, parentId: ChannelId?): Outcome<Unit> = withContext(Dispatchers.IO) {
