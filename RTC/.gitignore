@@ -1,7 +1,0 @@
-# Secrets and source never belong in the Ready To Commit folder.
-*.keystore
-keystore.properties
-local.properties
-*.kt
-*.java
-*.kts

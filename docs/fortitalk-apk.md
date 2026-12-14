@@ -45,23 +45,33 @@ apksigner sign --ks fortitalk-release.keystore --ks-key-alias fortitalk \
 
 ## Name and update rules (fixed — do not change)
 
-- Release file name: `FortiTalk-<versionName>.apk`, saved in `RTC/Release/`.
-  No date or time in the name. One file per version.
+- Release file name: `FortiTalk-<versionName>.apk`, saved in the **project root**.
+  No `RTC/` folder is used. No date or time in the name. One file per version.
+  After a new build, delete the old version file from the root.
 - Package name: `ts.fortitalk.app` — never change it.
 - Signing key: `fortitalk-release.keystore`, alias `fortitalk` — never make a new key.
   Certificate SHA-256: `6cf3827e8e0001d590cc1623120af2d24a3a623b4467617a39e50170edcb6d00`.
 - Keep a backup of the keystore outside GitHub. If it is lost, installed apps can never be updated.
 - Raise `versionCode` on every build; it must be higher than the installed version.
 
-Current release: `RTC/Release/FortiTalk-1.10.2.apk` (version 1.10.2, code 14),
-SHA-256 `e9ed95d5f9c3ba5cb1932242484f108a4a0c1a33a94de76ea1e087a7664f3679`.
+Current release: `FortiTalk-1.10.3.apk` in the project root (version 1.10.3, code 15),
+SHA-256 `098ea70ed21b1e0ebde4fda2ec6a1968419d7d23bd60e905e70824219f93742c`.
 This is a **universal** APK: one file with no ABI/density splits, native code for
 `arm64-v8a` and `armeabi-v7a` (every Android phone; WebRTC and RNNoise ship only
 these two ABIs), `minSdk 29`, targetSdk 36. It contains no `x86`/`x86_64` code,
 so it does not install on x86 emulators. Updates install over the same app —
 package and signing key are fixed and only `versionCode`/`versionName` rise —
 verified on the phone with `adb install -r` (one FortiTalk install, still version
-1.10.2 after reinstalling the same APK).
+1.10.3 after reinstalling the same APK).
+
+Versions 1.10.1 (13) and 1.10.2 (14) crashed at startup on every phone:
+`VerifyError: gv0.x ... invalid argument count (13) exceeds outsSize (12)`.
+The default-favourite injection in `Favorites.load` (`Lgv0;->x`) built its
+`invoke-direct/range {v2}..{v14}` window over registers the method frame does
+not have, so ART rejected the class before the first screen. 1.10.3 (15)
+rewrites that block inside the method's real frame (scratch `v3`–`v14` window,
+same as the loader loop above it) and was verified on the phone: the app
+opens, stays in the foreground, and connects to `v42.ir` ("Home - 42").
 
 Default server `v42.ir`: first item in the Community tab (name "FortiTalk"),
 and a default favourite with auto-connect added by `Favorites.load` when no
