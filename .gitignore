@@ -6,3 +6,7 @@ keystore.properties
 local.properties
 populate_repo.js
 
+# Local build toolchain (Gradle distribution + Gradle user home kept inside the
+# workspace so builds do not need write access outside the project)
+.toolchain/
+.gradle-user/

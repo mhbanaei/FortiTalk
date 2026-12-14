@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 import org.gradle.api.GradleException
 
 plugins {
@@ -54,15 +54,15 @@ configurations.all {
 
 
 android {
-    namespace = "ts.fortytwo.app"
+    namespace = "ts.fortitalk.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ts.fortytwo.app"
+        applicationId = "ts.fortitalk.app"
         minSdk = 29
         targetSdk = 35
         versionCode = 1
-        versionName = "09211405-1627"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_URL", "\"\"")
     }
@@ -150,7 +150,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     // ts3j (Apache-2.0) sources vendored in thirdparty/ts3j + its 4 deps as jars
-    // tsproto (PocketTS, GPL-3.0) sources vendored in thirdparty/tsproto — see LICENSE-PocketTS-GPL3.txt there
+    // tsproto (PocketTS, GPL-3.0) sources vendored in thirdparty/tsproto â€” see LICENSE-PocketTS-GPL3.txt there
     implementation(files("../libs/bcprov-jdk15on-1.67.jar", "../libs/dnsjava-2.1.8.jar", "../libs/ini4j-0.5.1.jar", "../libs/commons-lang-2.6.jar"))
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.security.crypto)

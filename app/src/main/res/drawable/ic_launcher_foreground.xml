@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FortiTalk launcher foreground: one castellated speech bubble (a "fort" whose
+  outline is a chat bubble) holding a turquoise voice waveform.
+
+  Geometry on the 108 x 108 adaptive-icon viewport:
+    crenel line  y 44, merlon tops y 34, merlons x 35..45, 49..59, 63..73
+    body         x 32..76, y 44..72, bottom corners r 8
+    tail         (58,72) -> (44,82) -> (44,72)
+    waveform     three bars centred on (54,58)
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FFE8C766"
+        android:pathData="M32,44H34V34H43V44H49V34H58V44H64V34H73V44H76V64A8,8 0 0,1 68,72H56L46,81L46,72H40A8,8 0 0,1 32,64Z" />
+
+    <path
+        android:fillColor="#FF2EC4B6"
+        android:pathData="M43.5,53h5v10h-5z" />
+    <path
+        android:fillColor="#FF2EC4B6"
+        android:pathData="M51.5,49h5v18h-5z" />
+    <path
+        android:fillColor="#FF2EC4B6"
+        android:pathData="M59.5,53h5v10h-5z" />
+</vector>

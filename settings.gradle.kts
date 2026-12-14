@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "42TS"
+rootProject.name = "FortiTalk"
 include(":app")
